@@ -723,7 +723,8 @@ func TestEpicEmptyPatchNeverQueues(t *testing.T) {
 	}
 }
 
-// `epic set --title ""` is exit 2 and has no clearing meaning, unlike --goal "".
+// `epic set --title ""` is exit 2 and the title has no clearing form, unlike
+// the goal (--clear-goal).
 func TestEpicTitleRefusesEmptyWhileGoalClears(t *testing.T) {
 	m := boardModel(t, 240, 50)
 	sliceOnEpicAxis(t, m, "e-c4mt")
@@ -748,7 +749,7 @@ func TestEpicTitleRefusesEmptyWhileGoalClears(t *testing.T) {
 	}
 	m.epic.input.SetValue("")
 	if cmd := m.onEpicKey(keyMsg("enter")); cmd == nil {
-		t.Error(`an empty goal must queue the clear — --goal "" is furrow's clearing form`)
+		t.Error(`an empty goal must queue the clear — --clear-goal is furrow's clearing form`)
 	}
 }
 
@@ -1131,12 +1132,10 @@ func TestEpicDemoFramesCarryWhatTheyExistFor(t *testing.T) {
 		// demo's rich box cannot carry: stuck and waiting are exclusive.
 		{"epicwaiting", []string{"box e-m8kd", "1/2 done · waiting until 2027-03-31 (t-w7ne)"}},
 		// The record half: the body stage carries the activation log
-		// furrow appends, the note input its typed paragraph, the gate the
-		// review clock it would stamp.
+		// furrow appends, the note input its typed paragraph.
 		{"epicbody", []string{"box e-fw2m", "body — the box's own record", "activated", "a append a paragraph · e $EDITOR · g/G ^u/^d page · esc back"}},
 		{"epicbodybusy", []string{"box e-fw2m", "edit body e-fw2m — the last store-first write landed", "esc out, then r"}},
 		{"epicnote", []string{"box e-fw2m", "append note — one paragraph onto the box's record", "予約 3 件確定"}},
-		{"epicreview", []string{"box e-fw2m", "stamp reviewed", "review clock", "⏎ confirms"}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.demo, func(t *testing.T) {

@@ -3,10 +3,9 @@ package board
 import (
 	"strings"
 	"testing"
-	"time"
 )
 
-// Refs are a SEQUENCE (furrow ref --help): adds append at the end in the
+// Refs are a SEQUENCE (furrow set --help, Refs): adds append at the end in the
 // order given, an add already present is a no-op, and a remove is exact-match.
 func TestSetFieldsRefsAppendInOrderAndDedupe(t *testing.T) {
 	b := NewBoard([]*Task{mk("a", "backlog")})
@@ -26,7 +25,7 @@ func TestSetFieldsRefsAppendInOrderAndDedupe(t *testing.T) {
 		t.Errorf("refs after duplicate add = %q, want unchanged", got)
 	}
 
-	// An empty add is REFUSED, mirroring furrow's own `--add ""` exit 2 —
+	// An empty add is REFUSED, mirroring furrow's own `--add-ref ""` exit 2 —
 	// silently skipping it would let the UI think an add landed.
 	if err := b.SetFields("a", FieldPatch{AddRefs: []string{""}}); err == nil {
 		t.Error("an empty ref add must refuse like furrow's exit 2")
@@ -36,11 +35,11 @@ func TestSetFieldsRefsAppendInOrderAndDedupe(t *testing.T) {
 	}
 }
 
-// furrow's --add/--rm are pflag StringArrays since #317 (measured on dev
-// 82b181b: `--add 'https://x/?a=1,2' --add 'say "hi"'` lands both, verbatim),
-// so a comma or a bare `"` is ordinary ref text here too. This pins that the
-// mirror refusal of the CSV era stays gone — its return would refuse refs
-// furrow accepts.
+// furrow's ref flags are pflag StringArrays since #317 (the contract suite
+// pins it: `set --add-ref 'https://x/?a=1,2' --add-ref 'say "hi"'` lands both,
+// verbatim), so a comma or a bare `"` is ordinary ref text here too. This pins
+// that the mirror refusal of the CSV era stays gone — its return would refuse
+// refs furrow accepts.
 func TestSetFieldsRefsKeepCommaAndQuoteVerbatim(t *testing.T) {
 	b := NewBoard([]*Task{mk("a", "backlog")})
 	refs := []string{
@@ -165,27 +164,5 @@ func TestSetBodyRefusesWhatFurrowWould(t *testing.T) {
 
 	if err := b.SetBody("t-nope", "x"); err == nil {
 		t.Error("SetBody on an unknown id must refuse")
-	}
-}
-
-// Review stamps the review clock ALONE. furrow's ReviewTask writes `reviewed`
-// and leaves `updated` where it was ("a review changes no content"), so the
-// optimistic half must not bump Updated either — the contract test on the
-// real binary pins the store side of the same fact.
-func TestReviewStampsReviewedAndLeavesUpdated(t *testing.T) {
-	was := time.Date(2026, 7, 1, 0, 0, 0, 0, time.UTC)
-	b := NewBoard([]*Task{{ID: "a", Title: "a", Status: "backlog", Updated: was}})
-	if err := b.Review("a"); err != nil {
-		t.Fatal(err)
-	}
-	got := b.Task("a")
-	if got.Reviewed.IsZero() {
-		t.Error("Review must stamp Reviewed")
-	}
-	if !got.Updated.Equal(was) {
-		t.Errorf("Review moved Updated to %v; a review changes no content", got.Updated)
-	}
-	if err := b.Review("nope"); err == nil {
-		t.Error("an unknown id must be refused, not stamped into nothing")
 	}
 }

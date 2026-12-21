@@ -14,8 +14,8 @@ import (
 	"github.com/akira-toriyama/ridge/internal/board"
 )
 
-// The field-edit overlay (t-5zjj): everything `furrow set/retitle/repo/check`
-// can record, editable without leaving the board. GitHub's analogue is cell
+// The field-edit overlay (t-5zjj): everything `furrow set/check` can
+// record, editable without leaving the board. GitHub's analogue is cell
 // editing (Enter toggles it) plus the side panel's field controls; the panel
 // itself is undocumented, so the shape here is ridge's own — one menu, one
 // sub-editor per field, Esc walks back out. The walk itself is overlayShell's
@@ -358,7 +358,7 @@ func (m *Model) openField(f editField, t *board.Task) tea.Cmd {
 		e.stage = stageList
 		if f == fieldEpic {
 			// Epic is the one list whose row 0 DESTROYS a field: selecting
-			// "(unfiled)" persists `furrow set -e ""`. Every other stage's row 0
+			// "(unfiled)" persists `furrow set --clear-epic`. Every other stage's row 0
 			// is a reversible toggle, so opening on it is harmless there and is
 			// a trap here — open on the task's current epic instead, and only
 			// fall back to row 0 when the task really is unfiled.

@@ -427,7 +427,7 @@ func (m *Model) demoState(kind string) error {
 		// The revisit lens with the peek on a flagged task: the ↻ chip in
 		// the filter row, the board narrowed to what furrow revisit flags,
 		// and the peek's reason line. demoMixedDepsTask's row carries the
-		// dep_done signal (a done dep) on top of the fixture-wide staleness.
+		// dep-done signal (a done dep) on top of the fixture-wide staleness.
 		// setRevisit(true), not a toggle: -revisit may already have turned
 		// the lens on, and a toggle would cancel it.
 		subj, err := m.demoMixedDepsTask("revisit")
@@ -538,7 +538,7 @@ func (m *Model) demoState(kind string) error {
 
 	case "epicreason":
 		// The activate input. It is the confirm step AND the collection of
-		// furrow's --reason, which is appended to the box's body as the
+		// furrow's --note, which is appended to the box's body as the
 		// activation record — a stage that exists only between two keystrokes.
 		box, err := m.demoRichBox("epicreason")
 		if err != nil {
@@ -723,11 +723,10 @@ func (m *Model) demoState(kind string) error {
 			return fmt.Errorf("demo epicrm: the fixture's preview did not land: %s", m.epic.rm.err)
 		}
 
-	case "epicbody", "epicnote", "epicreview", "epicbodybusy":
+	case "epicbody", "epicnote", "epicbodybusy":
 		// The overlay's record half: the body stage on the box that carries
 		// a record (`epicbody`), the note input over it holding a typed
-		// paragraph (`epicnote`), the reviewed row's gate (`epicreview`,
-		// on the same box so the gate states a real clock), and `e` refused
+		// paragraph (`epicnote`), and `e` refused
 		// inside a store-first write's unread window (`epicbodybusy`, the
 		// flag canned onto the fixture the way rmrefused cans its read).
 		// None is reachable from a bare flag: each sits between two
@@ -738,13 +737,6 @@ func (m *Model) demoState(kind string) error {
 		}
 		if err := m.demoEpicPanel(kind, box.ID); err != nil {
 			return err
-		}
-		if kind == "epicreview" {
-			m.epic.menuIdx = int(epicFieldReviewed)
-			if c := m.openEpicField(epicFieldReviewed, m.b.Epic(box.ID)); c != nil {
-				_ = c
-			}
-			break
 		}
 		m.epic.menuIdx = int(epicFieldBody)
 		if c := m.openEpicField(epicFieldBody, m.b.Epic(box.ID)); c != nil {
@@ -1304,7 +1296,7 @@ func (m *Model) demoState(kind string) error {
 		next.ID = "t-next1"
 		next.Status = m.b.Lanes()[0].Name
 		next.Due = subj.Due.AddDate(0, 0, 7)
-		next.Closed, next.Reviewed = time.Time{}, time.Time{}
+		next.Closed = time.Time{}
 		next.Deps = nil
 		// Own slices, not the subject's backing arrays: the two cards must
 		// not change together, and the boxes start unchecked.
@@ -1493,7 +1485,7 @@ func (m *Model) demoRefsTask(demo string) (*board.Task, error) {
 }
 
 // demoMixedDepsTask is an open task waiting on one open task and one done
-// one: both dep glyphs in a single frame, the dep_done revisit signal, and
+// one: both dep glyphs in a single frame, the dep-done revisit signal, and
 // an open blocker for the map to seed on.
 func (m *Model) demoMixedDepsTask(demo string) (*board.Task, error) {
 	return m.demoTask(demo, "is open and waits on both an open task and a done one", func(t *board.Task) bool {

@@ -76,15 +76,13 @@ type Provider interface {
 	// is never cleared, exit 2), and Board.SetBody mirrors that refusal
 	// before anything queues. id may name a BOX: furrow's edit takes either
 	// entity ("both entities' prose lives in the one bodies/ directory"),
-	// and Board.SetEpicBody is that half — PersistNote and PersistReview
-	// take a box id the same way (AppendEpicNote, ReviewEpic).
+	// and Board.SetEpicBody is that half — PersistNote takes a box id the
+	// same way (AppendEpicNote).
 	PersistBody(id, body string) error
 
-	// PersistFields records id's already-applied metadata edit. Everything
-	// set-shaped in the patch lands in ONE `furrow set` write; Title, the
-	// repo edits and the ref edits are their own commands (retitle / repo /
-	// ref), so a mixed patch may cost up to four writes — the UI edits one
-	// field per gesture, so in practice it is one.
+	// PersistFields records id's already-applied metadata edit. The whole
+	// patch lands in ONE `furrow set` write — title, repos and refs
+	// included (they are `set` flags since furrow v11).
 	PersistFields(id string, p FieldPatch) error
 
 	// PersistNote records an already-applied note append: one paragraph added
@@ -110,15 +108,9 @@ type Provider interface {
 	// PersistDepRm records id's already-applied dependency removal.
 	PersistDepRm(id, dep string) error
 
-	// PersistReview records id's already-applied review stamp — `furrow
-	// review <id>`, which sets `reviewed` and touches nothing else (a review
-	// changes no content, so Updated stays; the local half is Board.Review,
-	// or Board.ReviewEpic when id names a box — PersistBody says why).
-	PersistReview(id string) error
-
 	// Revisit is `furrow revisit -q <q>`: the open tasks worth a fresh
-	// judgment, each with furrow's reasons. The signals (no_repo, value/effort
-	// unset, stale, dep_done) and the staleness window are furrow's — ridge
+	// judgment, each with furrow's reasons. The signals (no-repo, value/effort
+	// unset, stale, dep-done) and the staleness window are furrow's — ridge
 	// never derives one of its own, exactly as Query never parses. q ANDs
 	// the same -q language onto the flagged set ("" = every flagged task);
 	// like Query it is all-or-nothing, so a refused q returns an error and
@@ -167,7 +159,7 @@ type Provider interface {
 	EpicSet(id string, p EpicPatch) error
 
 	// EpicActivate makes the box active for every repo it names. reason is
-	// furrow's --reason: it is appended to the box's own body as an activation
+	// furrow's --note: it is appended to the box's own body as an activation
 	// record, which is how a switch stays visible to the next session. "" omits
 	// the flag.
 	EpicActivate(id, reason string) error
@@ -208,7 +200,7 @@ type Provider interface {
 	// the sweep: furrow's maintenance passes (sweep.go)
 	//
 	// SweepPreview is the read: `archive` dry-run, `tidy` preview and the
-	// archive store, over the WHOLE board (the empty -r, like load). Every
+	// archive store, over the WHOLE board (--all-repos, like load). Every
 	// candidate is furrow's; a refused read returns an error and no Sweep.
 	SweepPreview() (Sweep, error)
 
@@ -249,10 +241,13 @@ type Provider interface {
 	EpicRemove(id string, o RemoveOptions) (RemoveReport, error)
 }
 
-// RepeatReport is furrow's series report on a close — the `repeat` key of a
-// `done`/`set -s <done> --json` envelope. Created and Due name the successor;
-// both are empty when Completed (the rule's COUNT/UNTIL was spent). Skipped
-// counts the occurrences that lapsed between the settled one and the close.
+// RepeatReport is furrow's series report on a close — the `repeat_report`
+// key of a `done`/`set --lane <done> --json` envelope. The field names are
+// furrow's own Go names (its JSON says occurrence, lapsed). Created and Due
+// name the successor; both are empty when Completed (the rule's COUNT/UNTIL
+// was spent). Skipped counts the occurrences that lapsed between the settled
+// one and the close. Settled is the board-calendar day a bare-date series
+// settled through when that is later than the due's day, zero otherwise.
 // The words that render it are the ui's (repeatLine); the port only carries
 // the facts, exactly as it carries Revisit's reasons.
 type RepeatReport struct {
@@ -260,6 +255,7 @@ type RepeatReport struct {
 	Due       time.Time
 	Skipped   int
 	Completed bool
+	Settled   time.Time
 }
 
 // MoveReport is what PersistMove hands back besides its error.
@@ -269,7 +265,7 @@ type MoveReport struct {
 	// same lane locally, so today nothing reads it beyond tests.
 	Renumbered []string
 	// Repeat is non-nil when the placement CLOSED a recurring task — a move
-	// into the done lane is `furrow set -s done`, which advances the series
+	// into the done lane is `furrow set --lane done`, which advances the series
 	// exactly as `done` does.
 	Repeat *RepeatReport
 }
@@ -299,9 +295,9 @@ type EpicAddOptions struct {
 }
 
 // EpicPatch is one `furrow epic set` write. nil/empty means "untouched"; a
-// pointed-to zero clears (--goal "" is furrow's clear, and --standing=false /
-// --pinned=false are its explicit negatives — an omitted flag never touches the
-// stored value).
+// pointed-to zero clears (--clear-goal is furrow's clear, and --standing=false
+// / --pinned=false are its explicit negatives — an omitted flag never touches
+// the stored value).
 //
 // Title has no clearing form on purpose: `epic set --title ""` is exit 2
 // ("epic title must not be empty"), so an empty rename is refused upstream.
@@ -349,7 +345,7 @@ type EpicPrevious struct {
 // report). Committed
 // and Pending name bodies by task id: the ones this sync committed, and the
 // modified ones left uncommitted, which reach no other machine until a sync
-// names them (`furrow sync -b <id>`; why a body ridge wrote needs naming is
+// names them (`furrow sync --include-body <id>`; why a body ridge wrote needs naming is
 // furrowstore.Store.Sync's doc). Stash counts the autostash entries left in
 // `git stash` instead of the working tree.
 type SyncReport struct {
@@ -468,7 +464,7 @@ func (o AddOptions) Validate() error {
 
 // FieldPatch is one already-applied metadata edit. nil means "untouched";
 // the zero value of a pointed-to field means "clear" (furrow --clear-value /
-// --clear-effort / --clear-due / -e "").
+// --clear-effort / --clear-due / --clear-epic).
 type FieldPatch struct {
 	Value     *int // 1..5; 0 clears
 	Effort    *int // 1..5; 0 clears
@@ -486,7 +482,7 @@ type FieldPatch struct {
 	// at the end and keeps the order given. Add is idempotent, Rm is
 	// exact-match and a no-op on an absent ref (measured on dev 60074b8).
 	// The form is free text (file:line or URL) and reaches furrow verbatim,
-	// `,` and `"` included — --add/--rm are pflag StringArrays since furrow
+	// `,` and `"` included — --add-ref/--rm-ref are pflag StringArrays since furrow
 	// #317 (measured on dev 82b181b). SetFields refuses only an empty add.
 	AddRefs []string
 	RmRefs  []string

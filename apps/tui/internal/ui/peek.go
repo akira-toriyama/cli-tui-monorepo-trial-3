@@ -120,11 +120,11 @@ func (m *Model) peekContent(w int) string {
 		meta2 = append(meta2, "labels "+strings.Join(t.Labels, ","))
 	}
 	b.WriteString(th.muted.Render(wrapJoin(meta2, " · ", w)) + "\n")
-	// The epic's own dep edges, resolved — `furrow epic dep --list`'s "waits
-	// on", in its wording. Gated on furrow's derived open_deps, the same
-	// field the slice panel counts for →N, so the two surfaces cannot
-	// disagree about whether a box still waits; with every dep satisfied
-	// there is no line, exactly as there is no arrow. That gate is this
+	// The epic's own dep edges, resolved, on a "waits on" line (the three
+	// states are `furrow epic show`'s). Gated on furrow's derived open_deps,
+	// the same field the slice panel counts for →N, so the two surfaces
+	// cannot disagree about whether a box still waits; with every dep
+	// satisfied there is no line, exactly as there is no arrow. That gate is this
 	// surface's own — the box overview renders its dep line over Deps
 	// instead — so it stays here rather than moving into the classifier.
 	//
@@ -167,12 +167,6 @@ func (m *Model) peekContent(w int) string {
 	// calendar and the other in UTC put "due 09-02" and "created 09-01" on
 	// the same panel for one instant (measured at UTC+9).
 	stamps := []string{"updated " + ago(t.Updated), "created " + t.Created.In(board.Zone()).Format("2006-01-02")}
-	if !t.Reviewed.IsZero() {
-		// furrow's review clock, separate from updated on purpose (a review
-		// changes no content). Absent when never stamped: "reviewed never"
-		// would read as a nag on every task of a board that does not review.
-		stamps = append(stamps, "reviewed "+ago(t.Reviewed))
-	}
 	if !t.Due.IsZero() {
 		// The board's calendar (board.Zone), not UTC: an evening due renders
 		// one day early if it is formatted in the zone furrow stores it in.
