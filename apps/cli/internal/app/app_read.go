@@ -615,6 +615,9 @@ func (a *App) listMatched(o QueryOpts) ([]core.Task, *core.Index, error) {
 		return nil, nil, err
 	}
 	tasks, err := a.matchIn(idx, o)
+	if o.Limit == 0 && len(tasks) > 50 {
+		tasks = tasks[:50]
+	}
 	return tasks, idx, err
 }
 
