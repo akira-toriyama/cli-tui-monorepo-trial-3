@@ -1,0 +1,88 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# Least privilege: this workflow only reads the repo.
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Shared Go CI core (build / vet / race-test / module-hygiene / golangci-lint v2),
+  # SHA-pinned once in the hub. go.mod carries no `toolchain` line, so gotoolchain
+  # is `local`: setup-go installs what the `go` directive asks for and nothing
+  # reaches for the network mid-run.
+  ci:
+    uses: akira-toriyama/.github/.github/workflows/go-ci.yml@v2
+    with:
+      go-version-file: go.mod
+      gotoolchain: local
+
+  # Do the tests this pull request adds actually bite? The gate runs them against
+  # the source BEFORE the pull request and fails the ones that all still pass — a
+  # test that would have been green without its own fix is not evidence of that fix.
+  # Stands down on its own when there is nothing to prove.
+  # Rationale + the two opt-outs: akira-toriyama/.github/blob/main/docs/go-bite.md
+  bite:
+    uses: akira-toriyama/.github/.github/workflows/go-bite.yml@v2
+    with:
+      go-version-file: go.mod
+
+# No `extras` job: ridge is one package whose surface is a terminal UI, so there is
+# no shipped-binary smoke to run beyond what the core test job already covers. Add
+# one here if a CLI entry point ever grows.
+
+  # The furrowstore contract suite self-skips when the furrow binary is absent
+  # (store_test.go: LookPath guard) — which is exactly what happened in the ci
+  # job above: the hub go-ci runner has no furrow, so the ONLY tests that pin
+  # the real CLI grammar never executed here. Measured (t-74y3): three semantic
+  # mutations of store.go (--clear-value→--clear-effort, dropping Add's -l,
+  # --before→--after) all rode a green CI. This job installs the pinned furrow
+  # release and runs the suite for real; bump the pin alongside furrow
+  # releases (the fleet's own task-lane.yml pin lags a flag day behind).
+  contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      # SHA-pinned to the same v7.0.0s the hub reusables pin (fleet hygiene).
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: Install furrow (pinned release binary)
+        # The release tarball, not `go install`: it is how the fleet's own
+        # sync-task-lane gate installs furrow, and its digest is pinned here.
+        env:
+          # The one furrow pin in this file, spelled `akira-toriyama/furrow@vX.Y.Z`
+          # so the hub's furrow-pin-audit (scripts/furrow-pin-scan.sh) reads it
+          # and goes red when it lags the fleet: a version inside a bare URL was
+          # invisible to it, and this pin sat at v6.0.0 against a v9.0.1 fleet.
+          # The shell parses the version out of it; the digest is the release's
+          # own checksums.txt line — move both together.
+          FURROW_RELEASE: akira-toriyama/furrow@v11.0.0
+          FURROW_SHA256: 3ff07700aa7cf8ae206f0a807d4a3c4c646d398e59ef6a6b1c6bf21a00df560c
+        run: |
+          ver="${FURROW_RELEASE#*@}"
+          curl -fsSL -o /tmp/furrow.tgz "https://github.com/${FURROW_RELEASE%@*}/releases/download/${ver}/furrow_${ver#v}_linux_amd64.tar.gz"
+          echo "${FURROW_SHA256}  /tmp/furrow.tgz" | sha256sum -c -
+          tar -C /tmp -xzf /tmp/furrow.tgz furrow
+          sudo install -m 0755 /tmp/furrow /usr/local/bin/furrow
+      - name: Contract tests against the real CLI
+        env:
+          GOTOOLCHAIN: local
+        run: |
+          furrow --help >/dev/null
+          # -count=1 is load-bearing: go test's result cache keys on files
+          # inside the module, so the furrow binary on PATH is not part of it.
+          # Without it a new FURROW_RELEASE replays the pass recorded against
+          # the old one — the move to v10.1.0 went green on a v9.0.1 result
+          # printed as "(cached)" (runs 45146328879, 45196696455).
+          go test -count=1 ./internal/store/furrowstore/ -run TestContract -v
