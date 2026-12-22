@@ -19,8 +19,9 @@ import (
 
 // Contract tests: a real furrow binary against a throwaway store in a
 // tempdir. They prove the CLI/JSON mapping — everything model-side is proved
-// by the fixture tests. Skipped wherever furrow is not on PATH (CI), and in
-// -short runs.
+// by the fixture tests. Skipped wherever furrow is not on PATH, and in -short
+// runs. RIDGE_CONTRACT=required makes the missing binary a failure: the
+// contract job sets it, because a suite that skips is green.
 
 func newLabProvider(t *testing.T) (*Store, string) {
 	t.Helper()
@@ -28,6 +29,9 @@ func newLabProvider(t *testing.T) (*Store, string) {
 		t.Skip("contract tests exec furrow ~20 times; skipped in -short")
 	}
 	if _, err := exec.LookPath("furrow"); err != nil {
+		if os.Getenv("RIDGE_CONTRACT") == "required" {
+			t.Fatalf("RIDGE_CONTRACT=required, and there is no furrow to test against: %v", err)
+		}
 		t.Skip("furrow binary not on PATH")
 	}
 	// The throwaway store is only throwaway if furrow cannot be pointed
