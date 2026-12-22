@@ -1,0 +1,40 @@
+name: attest-line
+description: Sign one line's archives, checksums, cask and SBOMs. The caller grants id-token and attestations write.
+inputs:
+  line:
+    description: The line's directory.
+    required: true
+  project:
+    description: The archive name, from build-line.
+    required: true
+  version:
+    description: The version the archives carry, from build-line.
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+      with:
+        subject-path: |
+          ${{ inputs.line }}/dist/*.tar.gz
+          ${{ inputs.line }}/dist/checksums.txt
+          ${{ inputs.line }}/dist/homebrew/Casks/*.rb
+    # One step per platform: actions/attest takes one sbom-path per call and does
+    # not glob it. util/scripts/check-release-artifacts.sh holds this list to each
+    # line's goos × goarch.
+    - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+      with:
+        subject-path: ${{ inputs.line }}/dist/${{ inputs.project }}_${{ inputs.version }}_linux_amd64.tar.gz
+        sbom-path: ${{ inputs.line }}/dist/${{ inputs.project }}_${{ inputs.version }}_linux_amd64.tar.gz.spdx.sbom.json
+    - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+      with:
+        subject-path: ${{ inputs.line }}/dist/${{ inputs.project }}_${{ inputs.version }}_linux_arm64.tar.gz
+        sbom-path: ${{ inputs.line }}/dist/${{ inputs.project }}_${{ inputs.version }}_linux_arm64.tar.gz.spdx.sbom.json
+    - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+      with:
+        subject-path: ${{ inputs.line }}/dist/${{ inputs.project }}_${{ inputs.version }}_darwin_amd64.tar.gz
+        sbom-path: ${{ inputs.line }}/dist/${{ inputs.project }}_${{ inputs.version }}_darwin_amd64.tar.gz.spdx.sbom.json
+    - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+      with:
+        subject-path: ${{ inputs.line }}/dist/${{ inputs.project }}_${{ inputs.version }}_darwin_arm64.tar.gz
+        sbom-path: ${{ inputs.line }}/dist/${{ inputs.project }}_${{ inputs.version }}_darwin_arm64.tar.gz.spdx.sbom.json

@@ -5,6 +5,12 @@ schema = 1
 # (Whether they appear in the notes is decided by note.sections alone.)
 exclude_authors = ['dependabot[bot]', 'renovate[bot]']
 
+[[packages]]
+path = "apps/cli" # furrow: tags apps/cli/vX.Y.Z
+
+[[packages]]
+path = "apps/tui" # ridge: tags apps/tui/vX.Y.Z
+
 [commit]
 
 # The gemoji vocabulary: https://github.com/github/gemoji

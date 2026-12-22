@@ -4,6 +4,8 @@ on:
   push:
     branches: [main]
   pull_request:
+  schedule:
+    - cron: '0 2 * * *' # daily: govulncheck catches a vulnerability disclosed after the merge
 
 # Least privilege: this workflow only reads the repo.
 permissions:
@@ -13,66 +15,101 @@ concurrency:
   group: build-${{ github.ref }}
   cancel-in-progress: true
 
+# One set of jobs per line of apps/, named <line>-<check>, and a pull request runs
+# those of the lines it can break. Every check of a line is a job of this file:
+# `needs` does not reach into another workflow, and `lines` has to hear from all.
 jobs:
-  # Shared Go CI core (build / vet / race-test / module-hygiene / golangci-lint v2),
-  # SHA-pinned once in the hub. Adopting it closes furrow's drift: it gains -race and
-  # SHA-pinned actions, and tests on macOS too (a shipped brew-cask target). go.mod
-  # is floor-only, so go-version: stable builds on the current release and
-  # gotoolchain: local pins it (furrow's deliberate toolchain strategy).
-  ci:
-    uses: akira-toriyama/.github/.github/workflows/go-ci.yml@v2
+  # A push and the daily run take every line; only a pull request is narrowed.
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      all: ${{ steps.lines.outputs.all }}
+      due: ${{ steps.lines.outputs.due }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2 # the merge commit and its parents
+          persist-credentials: false
+      - id: lines
+        env:
+          EVENT: ${{ github.event_name }}
+        shell: bash # pipefail: a failed diff must not read as "nothing changed"
+        run: |
+          all="$(printf '%s\n' apps/*/ | jq -Rnc '[inputs | rtrimstr("/")]')"
+          due="$all"
+          if [ "$EVENT" = pull_request ]; then
+            # A file outside apps/<line>/ can break any line, except the prose
+            # and its linter's config: no line reads those.
+            due="$(git diff --name-only --no-renames HEAD^1 HEAD | jq -Rnc --argjson all "$all" '
+              [inputs | select(test("^(README\\.md|LICENSE|docs/.*|\\.vale\\.ini|\\.github/vale/.*)$") | not)
+                | capture("^(?<line>apps/[^/]+)/").line // "shared"]
+              | if index("shared") then $all else $all - ($all - .) end')"
+          fi
+          printf '%s\n' "all=$all" "due=$due" | tee -a "$GITHUB_OUTPUT"
+
+  cli-ci:
+    needs: changes
+    if: contains(fromJSON(needs.changes.outputs.due), 'apps/cli')
+    uses: $/.github/workflows/go-ci.yml
     with:
+      working-directory: apps/cli
       runners: '["ubuntu-latest", "macos-latest"]'
+      # apps/cli/go.mod is a floor only, so CI builds on the current release and
+      # gotoolchain: local keeps it there.
       go-version: stable
       go-version-file: ''
       gotoolchain: local
-      # stable rides the CURRENT Go release, so the linter must too, ahead of
-      # the reusable's default when that lags: v2.12.2 predates Go 1.27 and
-      # typechecks its stdlib to pieces (math/rand/v2 "method must have no type
-      # parameters"), which blocked every PR here; v2.13.1 then stopped reading
-      # go1.27.2's stdlib ("export data version 5 is greater than maximum
-      # supported version 4", 2026-10-11, every PR again). The default caught
-      # up to this pin in hub v2.6.0 (2026-11-23); the pin stays, because
-      # scripts/check.sh installs the version on this line and the next Go
-      # release can outrun the default again. Repos pinned via go.mod don't
-      # hit this; the price of `stable` is keeping this input current.
+      # apps/cli/scripts/check.sh reads go-version and this pin out of THIS job and
+      # lints at it. `stable` can outrun the reusable's default linter: one built
+      # for an older Go cannot typecheck the new stdlib and fails every pull request
+      # (it happened at Go 1.27 and 1.27.2), so the pin moves with Go.
       golangci-lint-version: v2.14.0
 
-  # Do the tests this pull request adds actually bite? The gate runs them against
-  # the source BEFORE the pull request and fails the ones that all still pass — a
-  # test that would have been green without its own fix is not evidence of that fix,
-  # and nothing but habit was checking. Stands down on its own when there is nothing
-  # to prove (no shipping change, no new test, an annotated behaviour pin), so it
-  # costs a pull request nothing to carry.
-  # Rationale + the two opt-outs: akira-toriyama/.github/blob/main/docs/go-bite.md
-  bite:
-    uses: akira-toriyama/.github/.github/workflows/go-bite.yml@v2
+  cli-bite:
+    needs: changes
+    if: contains(fromJSON(needs.changes.outputs.due), 'apps/cli')
+    uses: $/.github/workflows/go-bite.yml
     with:
-      # The same Go as the ci job and govulncheck.yml: go-version-file would
-      # run the gate on go.mod's floor (1.26) while ci tests on stable (1.27),
-      # and a test that bites on one Go and not the other is a gate on a
-      # toolchain nothing else here uses (measured 2026-10-13, job logs
-      # 115187086287 vs 115187086168).
+      working-directory: apps/cli
+      # The same Go as cli-ci: a test that bites on one Go and not on the other
+      # would be judged on a toolchain nothing else here uses.
       go-version: stable
       go-version-file: ''
 
-  # Repo-specific guards + smoke. Linux only — OS-independent; the core `test` job
-  # already exercises the code on macOS.
-  extras:
+  # govulncheck of the source and of the compiled binary: the second also finds a
+  # stdlib vulnerability reachable in the shipped artifact.
+  cli-scan:
+    needs: changes
+    if: contains(fromJSON(needs.changes.outputs.due), 'apps/cli')
+    uses: $/.github/workflows/go-vuln.yml
+    with:
+      working-directory: apps/cli
+      go-version: stable
+      go-version-file: ''
+      gotoolchain: local
+      binary-path: ./cmd/furrow
+
+  # furrow's own guards and the smoke of the built binary. Linux only: the core
+  # test job already runs the code on macOS.
+  cli-extras:
+    needs: changes
+    if: contains(fromJSON(needs.changes.outputs.due), 'apps/cli')
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: apps/cli
     env:
       GOTOOLCHAIN: local
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # Guards/build/smoke only, never pushes — drop the persisted checkout
-          # token (zizmor artipacked). t-yaxa
           persist-credentials: false
 
-      # fast-fail guards before the toolchain: the index must be single-path, and
-      # no ordinary write may stamp a board with the binary's schema version
-      # (the 2026-07-13 silent-migration outage).
+      # Before the toolchain, so that they fail fast: the store must be
+      # single-path, and no ordinary write may stamp a board with the binary's
+      # schema version (the 2026-07-13 silent-migration outage).
       - name: marshaller single-path guard
         run: sh scripts/check-marshal-singlepath.sh
 
@@ -88,10 +125,6 @@ jobs:
       - name: release-pin guard (no version literal in sync-task-lane.yml + vendorHash freshness)
         run: sh scripts/check-version-lockstep.sh
 
-      # Release config/behavior invariants a plain grep of the configs can't make
-      # (ldflags -X path resolves to the real version package, draft:false, the
-      # body from glyph's release-notes action). Pure text; complements the
-      # artifact-shape dry-run.
       - name: release-config invariants guard
         run: sh scripts/check-release-invariants.sh
 
@@ -100,72 +133,88 @@ jobs:
 
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: 'stable'
+          go-version: stable
+          cache-dependency-path: apps/cli/go.mod
           cache: true
 
       - name: build the binary (for drift + smoke checks)
         run: go build -o /tmp/furrow ./cmd/furrow
 
-      # Every guard that interrogates the built binary — the four schema drift
-      # diffs, both config-template diffs, README parity, the generated command
-      # table, the docs command-list/vocabulary guards, the sync-task-lane
-      # Apply and publish steps, and the full CLI smoke —
-      # lives in ONE shared script that scripts/check.sh runs verbatim. The two
-      # lists were hand-copied twins before, and the copies had drifted: this
-      # job diffed only 3 of the 4 schemas (an epic-schema drift shipped green)
-      # and its smoke had lost next/done and the two 2026-07-13 invariants.
+      # Every guard that asks the built binary, in the one script that
+      # scripts/check.sh runs too: two hand-kept lists had drifted apart.
       - name: drift guards + smoke (shared with scripts/check.sh)
         run: FURROW_BIN=/tmp/furrow sh scripts/check-live.sh
 
-  # Exercise the RELEASE pipeline on every PR.
-  #
-  # release.yml and .goreleaser.yaml only ever run when a tag is pushed, so a
-  # defect in them is discovered by tagging — and by then GoReleaser has already
-  # published the draft and pushed the Homebrew cask, so a later step failing
-  # means a half-shipped release. That is exactly how v0.8.0 went out: the SBOM
-  # work (#108) shipped two defects that `goreleaser check` cannot see (it only
-  # validates the config's schema), the first tag failed after the cask was
-  # pushed, and the tap pointed at a 404 until #111 re-cut it.
-  #
-  # So: build the real artifacts with a snapshot, run the real SBOM pipe, and
-  # assert that what lands in dist/ is what release.yml's next step actually
-  # consumes. Publishing is skipped; nothing leaves the runner.
-  release-dryrun:
+  tui-ci:
+    needs: changes
+    if: contains(fromJSON(needs.changes.outputs.due), 'apps/tui')
+    uses: $/.github/workflows/go-ci.yml
+    with:
+      working-directory: apps/tui
+      # go.mod has no `toolchain` line: setup-go installs what its `go` directive
+      # asks for, and nothing reaches for the network mid-run.
+      gotoolchain: local
+
+  tui-bite:
+    needs: changes
+    if: contains(fromJSON(needs.changes.outputs.due), 'apps/tui')
+    uses: $/.github/workflows/go-bite.yml
+    with:
+      working-directory: apps/tui
+
+  tui-scan:
+    needs: changes
+    if: contains(fromJSON(needs.changes.outputs.due), 'apps/tui')
+    uses: $/.github/workflows/go-vuln.yml
+    with:
+      working-directory: apps/tui
+      gotoolchain: local
+      binary-path: ./cmd/ridge
+
+  dryrun:
+    needs: changes
+    if: github.event_name == 'pull_request' && needs.changes.outputs.due != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        line: ${{ fromJSON(needs.changes.outputs.due) }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    env:
-      GOTOOLCHAIN: local
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0 # GoReleaser derives the snapshot version from git history
-          # Snapshot build only, never pushes — drop the persisted checkout
-          # token (zizmor artipacked). t-yaxa
+          fetch-depth: 0
           persist-credentials: false
-
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      - uses: $/.github/actions/build-line
         with:
-          go-version: 'stable'
-          # Mirror release.yml (cache: false there — zizmor cache-poisoning):
-          # this job exists to exercise the REAL release pipeline, so its
-          # toolchain setup must not drift from it. t-yaxa
-          cache: false
+          line: ${{ matrix.line }}
 
-      # Same pin as release.yml — syft is not preinstalled, and without it the
-      # `sboms:` pipe (the thing that broke v0.8.0) would not run at all here.
-      - name: install syft (SBOM generator)
-        uses: anchore/sbom-action/download-syft@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
-
-      - name: GoReleaser (snapshot — build + SBOM, no publish)
-        uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
-        with:
-          version: "~> 2"
-          args: release --snapshot --clean --skip=publish,announce
-        env:
-          # --snapshot already skips the publishing pipes; the dummy keeps a
-          # config change that moves credential resolution earlier from failing
-          # here for the wrong reason (a missing secret, not a real defect).
-          TRIAL_TAP_DEPLOY_KEY: dry-run-not-a-real-key
-
-      - name: assert the artifacts match what release.yml attests
-        run: sh scripts/check-release-artifacts.sh dist
+  # The required check, in place of the jobs it needs: a job that `if` skips
+  # reports success, and a skipped reusable reports without its inner job's name.
+  # So a skip passes here only when `changes` left the job's line out, and a
+  # directory of apps/ with no job of its own fails. No other workflow may report
+  # a check of this name: until this job starts, that one would pass for it.
+  lines:
+    needs: [changes, cli-ci, cli-bite, cli-extras, cli-scan, tui-ci, tui-bite, tui-scan, dryrun]
+    # Without always(), a job that fails skips `lines`, and the merge goes through.
+    if: always() && github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          jq -r '"due: \(.changes.outputs.due)", (to_entries[] | "\(.key): \(.value.result)")' <<<"$NEEDS"
+          bad="$(jq -r '
+            . as $needs
+            | "::error::" + if .changes.result != "success" then "changes: \(.changes.result)" else
+                (.changes.outputs | map_values(fromjson)) as {$all, $due}
+                | ($all[] | ltrimstr("apps/") | select($needs[. + "-ci"] | not)
+                    | "apps/\(.) has no \(.)-ci among the jobs that `lines` needs"),
+                  ($needs | del(.changes) | to_entries[]
+                    | ("apps/" + (.key | sub("-[^-]*$"; ""))) as $line
+                    | (if $line | IN($all[]) then $line | IN($due[]) else $due != [] end) as $wanted
+                    | select(.value.result != "success" and ($wanted or .value.result != "skipped"))
+                    | "\(.key): \(.value.result)")
+              end' <<<"$NEEDS")"
+          [ -z "$bad" ] || { printf '%s\n' "$bad"; exit 1; }

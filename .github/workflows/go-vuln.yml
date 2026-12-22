@@ -1,0 +1,109 @@
+name: go-vuln
+
+# Reusable supply-chain gate — govulncheck against the Go vulnerability database.
+# Reachable-only (call-graph aware), so the signal is low-noise. Two scans:
+#   - the source packages (`./...`), and
+#   - the compiled binary (`-mode binary`, when binary-path is set), which also
+#     catches stdlib vulns reachable in the SHIPPED artifact — the class that let a
+#     stale golang.org/x/net ship with GO-2025-3595 (source mode can miss it).
+# Text mode exits non-zero on a finding, so a PR (or the daily cron) that surfaces
+# one goes red.
+#
+# Called by each Go repo's thin govulncheck.yml on push/PR AND a daily cron, so a
+# vuln DISCLOSED after merge (no code change) is caught within a day, not only at
+# the next push. `schedule` lives in the CALLER's `on:` — a reusable cannot define
+# its own trigger.
+#
+# Caller skeleton (.github/workflows/govulncheck.yml in each Go repo):
+#   on:
+#     push: { branches: [main] }
+#     pull_request:
+#     schedule:
+#       - cron: '0 2 * * *'   # daily — catches vulns disclosed after merge
+#   permissions:
+#     contents: read
+#   jobs:
+#     scan:
+#       uses: akira-toriyama/.github/.github/workflows/go-vuln.yml@v2
+#       with:
+#         binary-path: ./cmd/<bin>   # omit to scan source only
+#
+# Toolchain inputs mirror go-ci.yml — see its header for the go-version /
+# go-version-file / gotoolchain footgun.
+
+on:
+  workflow_call:
+    inputs:
+      working-directory:
+        description: "The Go module's directory, from the repository root."
+        type: string
+        default: '.'
+      go-version:
+        description: "setup-go go-version (e.g. 'stable'). Empty defers to go-version-file."
+        type: string
+        default: ''
+      go-version-file:
+        description: "setup-go go-version-file. Pass '' to disable when go-version is set."
+        type: string
+        default: 'go.mod'
+      gotoolchain:
+        description: "GOTOOLCHAIN env. Empty leaves it UNSET (required when go.mod has a `toolchain` line)."
+        type: string
+        default: ''
+      binary-path:
+        description: 'If set (e.g. ./cmd/foo), also scan the compiled binary with `govulncheck -mode binary`.'
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  govulncheck:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Reaches `run` steps only; each `uses:` step names the directory itself.
+    defaults:
+      run:
+        working-directory: ${{ inputs.working-directory }}
+    steps:
+      - if: inputs.gotoolchain != ''
+        env:
+          GOTOOLCHAIN_INPUT: ${{ inputs.gotoolchain }}
+        working-directory: . # before checkout, the module's directory is not there yet
+        run: echo "GOTOOLCHAIN=$GOTOOLCHAIN_INPUT" >> "$GITHUB_ENV"
+
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          # Scan/build only, never pushes — drop the persisted checkout token
+          # (zizmor artipacked). govulncheck and the module downloads go through
+          # the proxy or the module cache's own clones, where a repo-local
+          # credential never applies. t-2nh8
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: ${{ inputs.go-version }}
+          go-version-file: ${{ inputs.go-version-file && format('{0}/{1}', inputs.working-directory, inputs.go-version-file) || '' }}
+          cache-dependency-path: ${{ inputs.working-directory }}/go.mod
+          cache: true
+
+      - name: govulncheck (source + shipped binary)
+        env:
+          BINARY_PATH: ${{ inputs.binary-path }}
+        run: |
+          # GOTOOLCHAIN scoped to the tool install: the scans below must keep the
+          # caller's toolchain, or a finding would name a Go the caller does not
+          # ship. setup-go exports GOTOOLCHAIN=local itself and has no input to
+          # stop it, so every caller whose floor is below x/vuln's own `go`
+          # directive (v1.8.0, published 2026-09-08, moved it to 1.26.0) failed the
+          # install and went red having scanned nothing — measured 2026-09-13:
+          # pare and prq red, the other 8 callers green only because their
+          # effective Go already passes 1.26. Not a @vX.Y.Z pin instead: a frozen
+          # scanner reports less and stays green.
+          GOTOOLCHAIN=auto go install golang.org/x/vuln/cmd/govulncheck@latest
+          govulncheck ./...
+          if [ -n "$BINARY_PATH" ]; then
+            bin="$(mktemp)"
+            go build -o "$bin" "$BINARY_PATH"
+            govulncheck -mode binary "$bin"
+          fi

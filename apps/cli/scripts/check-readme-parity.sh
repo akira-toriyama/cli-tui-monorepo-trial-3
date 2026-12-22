@@ -4,7 +4,7 @@
 # English-only; translations are not stored), so "parity" now means README ⇄ the
 # source of truth, not README ⇄ README. Two pure-text-extraction guards, no
 # git-tag or network dependency (deterministic):
-#   1. the concrete sync-task-lane.yml@vN.N.N pin the README teaches in its
+#   1. the concrete sync-task-lane.yml@apps/cli/vN.N.N pin the README teaches in its
 #      `uses:` example must match flake.nix's `version` — the release pin, the
 #      one version literal release-prep bumps (check-version-lockstep.sh holds
 #      it to the tag at release time) — so a reader never copies a stale pin.
@@ -28,11 +28,11 @@
 set -eu
 cd "$(dirname "$0")/.."
 
-# Extract the first concrete sync-task-lane.yml@vN.N.N pin from a file. The
-# vX.Y.Z placeholder used in prose has no digit after @v, so it is skipped; a
+# Extract the first concrete sync-task-lane.yml@apps/cli/vN.N.N pin from a file. The
+# vX.Y.Z placeholder used in prose has no digit after the v, so it is skipped; a
 # pre-release suffix is kept, so an -rc pin compares like-for-like.
 pin_tag() {
-  sed -n 's/.*sync-task-lane\.yml@\(v[0-9][0-9A-Za-z.+-]*\).*/\1/p' "$1" | head -1
+  sed -n 's#.*sync-task-lane\.yml@apps/cli/\(v[0-9][0-9A-Za-z.+-]*\).*#\1#p' "$1" | head -1
 }
 
 readme="$(pin_tag README.md)"
@@ -44,8 +44,8 @@ release="${flake_ver:+v$flake_ver}"
 
 if [ -z "$readme" ] || [ -z "$release" ]; then
   echo "✖ could not find a concrete release pin in both files:" >&2
-  echo "  README.md sync-task-lane.yml@vN.N.N: ${readme:-<none>}" >&2
-  echo "  flake.nix version:                     ${flake_ver:-<none>}" >&2
+  echo "  README.md sync-task-lane.yml@apps/cli/vN.N.N: ${readme:-<none>}" >&2
+  echo "  flake.nix version:                              ${flake_ver:-<none>}" >&2
   exit 1
 fi
 
@@ -143,10 +143,12 @@ echo "ok — docs/ tier schema_version literals match core.SchemaVersion ($code)
 # The module path's major. A doc that teaches `go install
 # github.com/akira-toriyama/furrow/cmd/furrow@latest` (no /vN) installs the v1
 # module — that shipped from v2 until #460 — and a stale /vN installs an old
-# major. Every Go path the docs name (a non-URL github.com/akira-toriyama/furrow
-# followed by /vN, /cmd/ or /internal/) must carry go.mod's.
+# major. Every Go path the docs name (a non-URL path into this repository,
+# followed by /vN, /cmd/ or /internal/) must carry go.mod's, line and major: the
+# regex takes a path without /apps/cli too, so one that lost its line is refused.
 module="$(sed -n 's/^module[[:space:]][[:space:]]*//p' go.mod | head -1)"
-base="github.com/akira-toriyama/furrow"
+repo="github.com/akira-toriyama/cli-tui-monorepo-trial-3"
+base="$repo/apps/cli"
 case "$module" in
   "$base"/v[0-9]*) major="/${module##*/}" ;;
   "$base") major="" ;;
@@ -154,7 +156,7 @@ case "$module" in
 esac
 gobad=""
 for f in README.md CLAUDE.md docs/*.md; do
-  for p in $(grep -oE '(^|[^/:.A-Za-z0-9])github\.com/akira-toriyama/furrow(/v[0-9]+)?/(v[0-9]+|cmd|internal)[A-Za-z0-9_./@-]*' "$f" \
+  for p in $(grep -oE "(^|[^/:.A-Za-z0-9])$repo(/apps/cli)?(/v[0-9]+)?/(v[0-9]+|cmd|internal)[A-Za-z0-9_./@-]*" "$f" \
       | sed -E 's#^[^g]*(github\.com)#\1#' | sort -u); do
     case "$p" in
       "$base$major"/*|"$base$major") ;;
