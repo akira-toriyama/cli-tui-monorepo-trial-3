@@ -19,6 +19,7 @@ import (
 	"github.com/akira-toriyama/cli-tui-monorepo-trial-3/apps/tui/internal/store/furrowstore"
 	"github.com/akira-toriyama/cli-tui-monorepo-trial-3/apps/tui/internal/store/memstore"
 	"github.com/akira-toriyama/cli-tui-monorepo-trial-3/apps/tui/internal/ui"
+	"github.com/akira-toriyama/cli-tui-monorepo-trial-3/apps/tui/internal/version"
 	"github.com/akira-toriyama/cli-tui-monorepo-trial-3/apps/tui/internal/views"
 )
 
@@ -101,6 +102,7 @@ func run(argv []string, stdout, stderr io.Writer) Code {
 		// help is the payload, so `ridge --help | grep demo` has to work.
 		help  = fs.Bool("help", false, "print this usage and exit")
 		helpH = fs.Bool("h", false, "print this usage and exit")
+		ver   = fs.Bool("version", false, "print the version and exit")
 	)
 
 	if err := fs.Parse(argv); err != nil {
@@ -110,6 +112,10 @@ func run(argv []string, stdout, stderr io.Writer) Code {
 	if *help || *helpH {
 		fs.SetOutput(stdout)
 		fs.Usage()
+		return CodeOK
+	}
+	if *ver {
+		_, _ = fmt.Fprintln(stdout, version.String())
 		return CodeOK
 	}
 	if n := fs.NArg(); n > 0 {

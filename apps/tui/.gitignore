@@ -1,3 +1,4 @@
 /ridge
 /tui
 *.out
+/dist/
