@@ -1,0 +1,9 @@
+# What a session or an editor leaves at the root. Each line of apps/ ignores its
+# own build output in its own .gitignore.
+.DS_Store
+.vscode/
+.idea/
+go.work
+go.work.sum
+/.playwright-mcp/
+/.furrow/
