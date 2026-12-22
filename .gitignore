@@ -1,9 +1,26 @@
-# What a session or an editor leaves at the root. Each line of apps/ ignores its
-# own build output in its own .gitignore.
-.DS_Store
-.vscode/
-.idea/
+# Go build artifacts
+/pare
+/bin/
+/dist/
+*.exe
+*.test
+*.out
+coverage.*
+
+# Go workspace / vendor (kept out until needed)
+/vendor/
 go.work
 go.work.sum
-/.playwright-mcp/
-/.furrow/
+
+# Nix
+/result
+
+# macOS / editors
+.DS_Store
+*.swp
+.idea/
+.vscode/
+
+# Local scratch (reference clones live OUTSIDE this repo)
+/.reference/
+/tmp/

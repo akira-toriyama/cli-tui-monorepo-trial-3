@@ -1,0 +1,29 @@
+name: f-default
+
+# Trial only: the content of another Go repository, checked by the hub's
+# reusables and by this repository's copies with no working-directory given.
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  hub-ci:
+    uses: akira-toriyama/.github/.github/workflows/go-ci.yml@v2
+    with: { go-version-file: go.mod, gotoolchain: local, coverage: true, runners: '["ubuntu-latest"]' }
+  copy-ci:
+    uses: akira-toriyama/cli-tui-monorepo-trial-3/.github/workflows/go-ci.yml@main
+    with: { go-version-file: go.mod, gotoolchain: local, coverage: true, runners: '["ubuntu-latest"]' }
+  hub-bite:
+    uses: akira-toriyama/.github/.github/workflows/go-bite.yml@v2
+    with: { go-version-file: go.mod }
+  copy-bite:
+    uses: akira-toriyama/cli-tui-monorepo-trial-3/.github/workflows/go-bite.yml@main
+    with: { go-version-file: go.mod }
+  hub-scan:
+    uses: akira-toriyama/.github/.github/workflows/go-vuln.yml@v2
+    with: { go-version-file: go.mod, gotoolchain: local, binary-path: ./cmd/pare }
+  copy-scan:
+    uses: akira-toriyama/cli-tui-monorepo-trial-3/.github/workflows/go-vuln.yml@main
+    with: { go-version-file: go.mod, gotoolchain: local, binary-path: ./cmd/pare }

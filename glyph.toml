@@ -5,12 +5,6 @@ schema = 1
 # (Whether they appear in the notes is decided by note.sections alone.)
 exclude_authors = ['dependabot[bot]', 'renovate[bot]']
 
-[[packages]]
-path = "apps/cli" # furrow: tags apps/cli/vX.Y.Z
-
-[[packages]]
-path = "apps/tui" # ridge: tags apps/tui/vX.Y.Z
-
 [commit]
 
 # The gemoji vocabulary: https://github.com/github/gemoji
@@ -119,11 +113,16 @@ pattern = '^(fixup|squash)! '
 skip = true
 
 [[patterns]]
-# ridge's commits from before its glyph.toml carry no sigil. The pull request
-# that brings its history in lists them, and glyph judges what a pull request
-# lists. Remove this once every line has a tag past that merge.
-pattern = '^:[a-z0-9_]+:(\([a-z0-9-]+\))? '
-skip = true
+# v1 acceptance (the gemoji fleet's migration window): a gitmoji subject with
+# no sigil lints clean WITH the warning below and folds as none — the version
+# does not move. The v1 breaking form (`:code:! subject`) needs no window: the
+# strict pattern above already reads its `!` as the major sigil. What this
+# block silently costs is every v1-style minor/patch signal, which is exactly
+# what the warning names. Remove the whole block once every commit behind the
+# release walk's base carries a sigil.
+pattern = '^:[a-z0-9_]+:(\((?P<scope>[a-z0-9-]+)\))? (?P<subject>.+)'
+semver_sigil = '='
+warn = 'v1-acceptance window: no version sigil, so this commit folds as none and cannot move the version — write <:code:>[(scope)]<sigil> <subject> with = ~ ^ ! or %'
 
 [note]
 # One line per commit. $xxx reads the winning pattern's named groups;

@@ -1,15 +1,19 @@
-<!-- 1 item = 1 PR (squash). Keep the docs in sync in the SAME PR. -->
+<!-- Commit + PR title follow the fleet commit convention (glyph.toml is the
+     grammar; `glyph lint --pr N` checks the title):
+     https://github.com/akira-toriyama/.github/blob/main/CONTRIBUTING.md -->
 
 ## What & why
 
-<!-- The change in one or two sentences, and the reason. If it moves a task,
-     add a `SetLane-task: <body URL or id> [<lane>]` line. -->
+<!-- One or two lines: what changed and the reason. -->
 
-## Verification
+## Checks
 
-- `sh scripts/check.sh` green (build, vet, golangci, tests, drift guards, smoke).
-- Docs updated in this PR (each fact stated once — the rest point at it).
+- [ ] `sh scripts/check.sh` passes locally (build / vet / test -race / smoke)
+- [ ] Docs updated if user-visible behavior changed (README.md — English-only, code-first)
 
-## Notes
-
-<!-- Anything not done yet, follow-ups, or risks — state them explicitly. -->
+<!-- Optional: link a projects task so its status follows this PR — a footer line of
+     its own that starts with the directive SetStatus-task:, then the task's body URL
+     https://github.com/akira-toriyama/projects/blob/main/.furrow/bodies/<id>.md and an
+     optional <lane>. furrow reads this comment too, so no line in it starts with the
+     directive. <lane> is where the task should be once the PR lands (e.g. `done`);
+     without it, open and merge only annotate the task body. -->
