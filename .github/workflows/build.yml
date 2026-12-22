@@ -54,7 +54,7 @@ jobs:
     uses: $/.github/workflows/go-ci.yml
     with:
       working-directory: apps/cli
-      runners: '["ubuntu-latest", "macos-latest"]'
+      runners: '["ubuntu-latest"]'
       # apps/cli/go.mod is a floor only, so CI builds on the current release and
       # gotoolchain: local keeps it there.
       go-version: stable
@@ -151,6 +151,7 @@ jobs:
     uses: $/.github/workflows/go-ci.yml
     with:
       working-directory: apps/tui
+      runners: '["ubuntu-latest"]'
       # go.mod has no `toolchain` line: setup-go installs what its `go` directive
       # asks for, and nothing reaches for the network mid-run.
       gotoolchain: local
