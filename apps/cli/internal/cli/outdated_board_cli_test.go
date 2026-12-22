@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/akira-toriyama/furrow/v11/internal/app"
-	"github.com/akira-toriyama/furrow/v11/internal/core"
-	"github.com/akira-toriyama/furrow/v11/internal/gittest"
+	"github.com/akira-toriyama/cli-tui-monorepo-trial-3/apps/cli/v12/internal/app"
+	"github.com/akira-toriyama/cli-tui-monorepo-trial-3/apps/cli/v12/internal/core"
+	"github.com/akira-toriyama/cli-tui-monorepo-trial-3/apps/cli/v12/internal/gittest"
 )
 
 // v12Board points FURROW_DIR at a copy of the board a v12 furrow wrote

@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/akira-toriyama/furrow/v11/internal/app"
-	"github.com/akira-toriyama/furrow/v11/internal/core"
+	"github.com/akira-toriyama/cli-tui-monorepo-trial-3/apps/cli/v12/internal/app"
+	"github.com/akira-toriyama/cli-tui-monorepo-trial-3/apps/cli/v12/internal/core"
 )
 
 // addedID reads the id out of `add`'s human line, refusing rather than panicking

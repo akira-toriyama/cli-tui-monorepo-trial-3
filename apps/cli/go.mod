@@ -1,4 +1,4 @@
-module github.com/akira-toriyama/furrow/v11
+module github.com/akira-toriyama/cli-tui-monorepo-trial-3/apps/cli/v12
 
 go 1.26.0
 
