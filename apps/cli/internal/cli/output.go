@@ -44,6 +44,7 @@ func mustJSON(v any) []byte {
 }
 
 func printJSON(v any) {
+	fmt.Fprintln(out, "note: this output changes in the next version")
 	fmt.Fprintln(out, string(mustJSON(v)))
 }
 
