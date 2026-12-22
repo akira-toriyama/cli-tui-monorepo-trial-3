@@ -112,6 +112,13 @@ skip = true
 pattern = '^(fixup|squash)! '
 skip = true
 
+[[patterns]]
+# ridge's commits from before its glyph.toml carry no sigil. The pull request
+# that brings its history in lists them, and glyph judges what a pull request
+# lists. Remove this once every line has a tag past that merge.
+pattern = '^:[a-z0-9_]+:(\([a-z0-9-]+\))? '
+skip = true
+
 [note]
 # One line per commit. $xxx reads the winning pattern's named groups;
 # $pr / $author / $hash are built in. A commit no pattern matches (bots)
