@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/akira-toriyama/furrow/v11/internal/config"
-	"github.com/akira-toriyama/furrow/v11/internal/core"
+	"github.com/akira-toriyama/cli-tui-monorepo-trial-3/apps/cli/v12/internal/config"
+	"github.com/akira-toriyama/cli-tui-monorepo-trial-3/apps/cli/v12/internal/core"
 )
 
 // A batch add whose later spec is refused writes NOTHING — not the earlier

@@ -89,7 +89,7 @@ func TestJSONKeysHaveOneBaseType(t *testing.T) {
 // map[string]any, with the JSON base type its value encodes to.
 func scanJSONKeys(t *testing.T) []jsonKeyUse {
 	t.Helper()
-	const module = "github.com/akira-toriyama/furrow/v11/"
+	const module = "github.com/akira-toriyama/cli-tui-monorepo-trial-3/apps/cli/v12/"
 	root := filepath.Join("..", "..")
 	dirs := map[string]bool{}
 	err := filepath.WalkDir(filepath.Join(root, "internal"), func(path string, d os.DirEntry, err error) error {

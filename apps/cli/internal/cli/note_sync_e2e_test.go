@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/akira-toriyama/furrow/v11/internal/app"
-	"github.com/akira-toriyama/furrow/v11/internal/gittest"
+	"github.com/akira-toriyama/cli-tui-monorepo-trial-3/apps/cli/v12/internal/app"
+	"github.com/akira-toriyama/cli-tui-monorepo-trial-3/apps/cli/v12/internal/gittest"
 )
 
 // The whole-stack proof of the touched-bodies journal (t-dw9v): `furrow note`

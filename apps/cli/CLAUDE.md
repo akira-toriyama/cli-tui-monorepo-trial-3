@@ -66,8 +66,8 @@ sh scripts/check.sh   # the one command; its header says what it runs and
   `TestShardFieldsGolden`, `TestFrozenBoardRoundTripsByteIdentical` — the one
   fixture the code under test did not write — and the single-path and
   schema-write greps); `check.sh` adds the schema/config/docs drift diffs.
-- **The release pipeline** runs for real on every PR (`build.yml`'s
-  `--snapshot` build with syft); `scripts/check-release-artifacts.sh`'s header
+- **The release pipeline** runs for real on every PR (`release-dryrun.yml`'s
+  `--snapshot` build with syft); `util/scripts/check-release-artifacts.sh`'s header
   says what it asserts — `goreleaser check` validates the config's schema only.
 
 ## Source-of-truth references
@@ -167,8 +167,8 @@ That repo was named `furrow-test` until 2026-12-12.
 
 - Commits: gitmoji-driven — the grammar is `glyph.toml`'s `template` (its
   sigil, not the gitmoji, drives release semver). Enable the hook once with
-  `git config core.hooksPath scripts/hooks`; `scripts/hooks/commit-msg` is
-  glyph's generated script (regenerate, never hand-edit) — its comments say why
+  `git config core.hooksPath util/scripts/hooks`, and set the ssh keepalive its
+  `pre-push` names; `commit-msg` is glyph's generated script (regenerate, never hand-edit) — its comments say why
   only a convention violation stops the commit: CI is the authority.
   Spec: [CONTRIBUTING.md](https://github.com/akira-toriyama/.github/blob/main/CONTRIBUTING.md).
 - `go build ./...` and `go test ./...` must pass before finishing a turn.

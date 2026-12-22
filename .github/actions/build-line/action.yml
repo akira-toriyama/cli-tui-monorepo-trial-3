@@ -1,0 +1,47 @@
+name: build-line
+description: Build one line's archives, checksums, SBOMs and cask into <line>/dist and assert their shape. Publishes nothing.
+inputs:
+  line:
+    description: The line's directory (apps/cli, apps/tui, …).
+    required: true
+  version:
+    description: "vX.Y.Z without the line's prefix. Empty builds a snapshot."
+    default: ""
+outputs:
+  project:
+    description: The archive and binary name.
+    value: ${{ steps.check.outputs.project }}
+  version:
+    description: The version the archive names carry.
+    value: ${{ steps.check.outputs.version }}
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      with:
+        go-version: stable
+        cache: false
+    - uses: anchore/sbom-action/download-syft@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+    # GoReleaser (free) refuses a prefixed tag, so it is told the bare version
+    # on a tag that exists in this checkout only. -f: furrow's own bare tags
+    # (v0.1.0 …) are in this repository, and a new line starts at the same numbers.
+    - if: inputs.version != ''
+      shell: bash
+      env:
+        VERSION: ${{ inputs.version }}
+      run: git tag -f "$VERSION" HEAD
+    - uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
+      with:
+        version: "~> 2"
+        workdir: ${{ inputs.line }}
+        args: release --clean --skip=publish,announce ${{ inputs.version == '' && '--snapshot' || '' }}
+      env:
+        GOTOOLCHAIN: local
+        # A snapshot too: left to pick, GoReleaser takes the nearest tag, which is
+        # a prefixed one, and refuses it.
+        GORELEASER_CURRENT_TAG: ${{ inputs.version || 'v0.0.0' }}
+    - id: check
+      shell: bash
+      env:
+        LINE: ${{ inputs.line }}
+      run: sh util/scripts/check-release-artifacts.sh "$LINE"

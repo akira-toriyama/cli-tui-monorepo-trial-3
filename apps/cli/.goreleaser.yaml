@@ -1,5 +1,7 @@
 version: 2
 
+project_name: furrow
+
 before:
   hooks:
     - go mod tidy
@@ -11,9 +13,9 @@ builds:
     env: [CGO_ENABLED=0]
     ldflags:
       - -s -w
-      - -X github.com/akira-toriyama/furrow/v11/internal/version.Version={{.Version}}
-      - -X github.com/akira-toriyama/furrow/v11/internal/version.Commit={{.FullCommit}}
-      - -X github.com/akira-toriyama/furrow/v11/internal/version.Date={{.CommitDate}}
+      - -X github.com/akira-toriyama/cli-tui-monorepo-trial-3/apps/cli/v12/internal/version.Version={{.Version}}
+      - -X github.com/akira-toriyama/cli-tui-monorepo-trial-3/apps/cli/v12/internal/version.Commit={{.FullCommit}}
+      - -X github.com/akira-toriyama/cli-tui-monorepo-trial-3/apps/cli/v12/internal/version.Date={{.CommitDate}}
     goos: [linux, darwin]
     goarch: [amd64, arm64]
 
@@ -24,59 +26,27 @@ archives:
 checksum:
   name_template: checksums.txt
 
-# SBOM per archive (audit F10 follow-up to the build-provenance work in #77).
-# syft catalogs each tar.gz and writes an SPDX-JSON document beside it;
-# GoReleaser adds these to the release assets and to checksums.txt, and
-# release.yml then attests each one (actions/attest-sbom) so the SBOM is both
-# discoverable (a release asset) and verifiable (a signed attestation). The
-# runner installs syft via download-syft (it is not preinstalled — without it
-# this pipe fails the release). Args are pinned to a deterministic spdx-json
-# output (no network enrichment) to keep the release reproducible.
-#
-# The SPDX version is pinned to 2.3 on purpose: actions/attest derives the
-# attestation's predicateType FROM the document ("SPDX-2.3" ->
-# https://spdx.dev/Document/v2.3), so letting syft's default float would silently
-# change the predicate type users must pass to `gh attestation verify` — the
-# command the README documents. Pinning keeps doc and artifact in lockstep. A
-# syft failure here aborts GoReleaser BEFORE anything is published (safe).
+# The SPDX version is pinned: actions/attest derives the predicateType from it.
 sboms:
   - artifacts: archive
     documents:
       - "${artifact}.spdx.sbom.json"
     args: ["$artifact", "--output", "spdx-json@2.3=$document"]
 
-# Homebrew cask pushed to the family tap on release. GoReleaser v2 ships
-# prebuilt binaries as CASKS (the old `brews:` formula path is deprecated); the
-# live Casks/furrow.rb in akira-toriyama/homebrew-tap is regenerated each
-# release. Install: brew install akira-toriyama/tap/furrow.
+# Written to dist/homebrew/Casks/furrow.rb and never pushed from here: the tap
+# moves after the release is public (.github/workflows/publish.yml).
 homebrew_casks:
   - repository:
       owner: akira-toriyama
       name: homebrew-cli-tui-monorepo-trial-3
-      # Pushed over SSH with the tap's write deploy key (fleet-sync fans the
-      # secret out; t-6bhz) — not the GitHub API, so no account-scoped token.
-      git:
-        url: "git@github.com:akira-toriyama/homebrew-cli-tui-monorepo-trial-3.git"
-        private_key: "{{ .Env.TRIAL_TAP_DEPLOY_KEY }}"
-    # `auto` = no tap push for a tag carrying a prerelease part (v8.0.0-rc.1).
-    # A candidate exists for sync-task-lane to install on a caller pinned to
-    # it; without this every `v*` tag regenerates the cask, so an rc would be
-    # what `brew upgrade` hands out.
-    skip_upload: auto
+    skip_upload: true
     directory: Casks
-    homepage: https://github.com/akira-toriyama/furrow
-    description: "Clonable, git-native plain-text task tracker — an alternative to GitHub Projects/Issues"
-    # The tap lints its own history with glyph, and GoReleaser's default
-    # subject ("Brew cask update for furrow version vX.Y.Z") matches no gemoji
-    # pattern: exit 3 under the tap's glyph.toml (measured 2026-10-05). `=`: a
-    # cask bump moves no version of the tap. The subject glyph's cask and the
-    # hub's update-tap.yml already write there.
-    commit_msg_template: ":package:(tap)= bump {{ .ProjectName }} to {{ .Tag }}"
-    # The binary is unsigned; strip the quarantine xattr on macOS so Gatekeeper
-    # allows launch. Homebrew's declarative steps DSL (`postflight_steps`,
-    # brew 6f0b2e2 2026-05-24): GoReleaser 2.19 deprecated the Ruby `install:`
-    # block and `goreleaser check` exits 2 over it at 2.20.0. Same block as
-    # glyph's (#359).
+    # Stated, because the default is built from the bare tag this build is told
+    # (vX.Y.Z), and the release sits at apps/cli/vX.Y.Z.
+    url:
+      template: "https://github.com/akira-toriyama/cli-tui-monorepo-trial-3/releases/download/apps/cli/v{{ .Version }}/{{ .ArtifactName }}"
+    homepage: https://github.com/akira-toriyama/cli-tui-monorepo-trial-3
+    description: "Trial build of furrow, the cli line of a monorepo trial — not the real furrow"
     hooks:
       post:
         install_steps: |
@@ -84,22 +54,8 @@ homebrew_casks:
             run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "{{ .StagedPath }}/furrow"]
           end
 
+# glyph owns the tag, the draft and the notes; this file only builds.
+changelog:
+  disable: true
 release:
-  # Publish at tag time, no draft. A draft's assets are 404 to anonymous
-  # clients while homebrew_casks above has ALREADY pushed the new version to
-  # the tap in this same run — so every draft is a window where
-  # `brew install` is broken, bounded only by how soon a human remembers to
-  # publish. cifail sat unpublished for 17 days that way. pare and rundiff
-  # never had the window; this matches them, and the notes no longer need a
-  # human pass since glyph generates and escapes them (t-8hqn) and
-  # pr-verdict previews them at PR time.
-  draft: false
-  # `auto` publishes a hyphenated tag (v8.0.0-rc.1) as a prerelease — the only
-  # thing that keeps GitHub's `latest` pointer, which the releases page and
-  # `gh release view` read, off a candidate. GoReleaser's default is `false`:
-  # every tag a full release.
-  prerelease: auto
-
-# Nix: the primary nix story is the in-repo flake.nix (`nix run
-# github:akira-toriyama/furrow`). A GoReleaser nix block (push to a NUR repo)
-# is deferred until that repo + NUR_TOKEN exist.
+  disable: true

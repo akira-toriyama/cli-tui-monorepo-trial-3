@@ -6,8 +6,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/akira-toriyama/furrow/v11/internal/core"
-	"github.com/akira-toriyama/furrow/v11/internal/store/fsstore"
+	"github.com/akira-toriyama/cli-tui-monorepo-trial-3/apps/cli/v12/internal/core"
+	"github.com/akira-toriyama/cli-tui-monorepo-trial-3/apps/cli/v12/internal/store/fsstore"
 )
 
 // archiveStore opens the sibling .furrow/archive/ store — the full sharded

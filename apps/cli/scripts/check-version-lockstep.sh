@@ -1,5 +1,5 @@
 #!/bin/sh
-# check-version-lockstep.sh [<tag>] — guard the version literals a release bumps.
+# check-version-lockstep.sh — guard the version literals a release bumps.
 #
 # flake.nix's `version` is THE release pin: a flake has no tag info at eval time,
 # so it is the one version this repo must write down by hand (audit F9: it sat at
@@ -7,21 +7,15 @@
 # the tag or is compared against this pin (README's `uses:` example —
 # check-readme-parity.sh).
 #
-# Three checks, pure text extraction (no git-tag or network dependency):
+# Two checks, pure text extraction (no git-tag or network dependency). That a
+# release's tag IS this pin is util/scripts/check-release-pin.sh's, for every line:
 #   1. sync-task-lane.yml carries NO concrete `furrow-version` default. It
 #      derives the binary version from the tag the caller pinned (job.workflow_ref);
 #      the hand-bumped default it replaced shipped v4.0.0 inside the v5.0.0 and
 #      v5.1.0 tags, and nothing compared it to the tag.
-#   2. with <tag> (release.yml passes the pushed tag): the tag IS v<pin>. At v5.0.0
-#      and v5.1.0 this pin and README's were still 4.0.0 — release-prep had been
-#      skipped and the release shipped anyway. It runs before GoReleaser, so a
-#      skipped release-prep publishes nothing.
-#   3. flake.nix's vendorHash was re-pinned after the last go.sum change. It
-#      gates the release too, since release.yml runs this whole script: a tag
-#      whose `nix build` is already broken does not ship.
+#   2. flake.nix's vendorHash was re-pinned after the last go.sum change.
 set -eu
 cd "$(dirname "$0")/.."
-tag="${1:-}"
 
 # Asserted POSITIVELY — the furrow-version input's default line must be exactly
 # `default: ""` — because a search for something version-shaped is passed by
@@ -32,7 +26,7 @@ default_line="$(awk '
   /^      furrow-version:/ { f = 1; next }
   f && (/^      [^ ]/ || /^    [^ ]/) { exit }
   f && /^        default:/ { print; exit }
-' .github/workflows/sync-task-lane.yml)"
+' ../../.github/workflows/sync-task-lane.yml)"
 if [ "$default_line" != '        default: ""' ]; then
   echo "✖ sync-task-lane.yml's furrow-version default is not the empty string:" >&2
   echo "  found: ${default_line:-<no default line in the furrow-version input>}" >&2
@@ -53,21 +47,7 @@ if [ -z "$flake_ver" ]; then
   exit 1
 fi
 
-if [ -n "$tag" ]; then
-  if [ "$tag" != "v$flake_ver" ]; then
-    echo "✖ the tag being released is not the release pin:" >&2
-    echo "  tag:               $tag" >&2
-    echo "  flake.nix version: $flake_ver" >&2
-    echo >&2
-    echo "release-prep was skipped: on main, bump flake.nix's version to ${tag#v} and" >&2
-    echo "README's sync-task-lane.yml@ pin to $tag, then move the tag to that commit" >&2
-    echo "and push it again. Nothing has been published." >&2
-    exit 1
-  fi
-  echo "ok — tag $tag is the release pin"
-else
-  echo "ok — release pin is $flake_ver (flake.nix)"
-fi
+echo "ok — release pin is $flake_ver (flake.nix)"
 
 # vendorHash freshness. A flake cannot re-derive the vendored-module hash at
 # eval time, so flake.nix carries a stamp of the go.sum its vendorHash was

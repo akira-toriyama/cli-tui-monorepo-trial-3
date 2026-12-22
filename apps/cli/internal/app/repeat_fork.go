@@ -13,7 +13,7 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/akira-toriyama/furrow/v11/internal/core"
+	"github.com/akira-toriyama/cli-tui-monorepo-trial-3/apps/cli/v12/internal/core"
 )
 
 // forkGuard is what a write that binds a rule asks about each task it binds

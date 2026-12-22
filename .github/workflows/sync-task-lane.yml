@@ -22,7 +22,7 @@ name: sync-task-lane
 #     pull-requests: write
 #   jobs:
 #     sync:
-#       uses: akira-toriyama/furrow/.github/workflows/sync-task-lane.yml@vX.Y.Z  # pin the latest release tag
+#       uses: akira-toriyama/furrow/.github/workflows/sync-task-lane.yml@apps/cli/vX.Y.Z  # pin the latest release tag
 #       secrets:
 #         PROJECTS_WRITE_PAT: ${{ secrets.PROJECTS_WRITE_PAT }}
 #
@@ -105,7 +105,7 @@ on:
         description: >-
           Override the furrow release whose binary is installed (vX.Y.Z). Leave
           empty (the default) and the version is derived from the tag the caller
-          pinned this reusable to (job.workflow_ref), so @vX.Y.Z runs binary
+          pinned this reusable to (job.workflow_ref), so @apps/cli/vX.Y.Z runs binary
           vX.Y.Z automatically. Set it only when pinning a non-tag ref (a branch
           or SHA), which has no release binary to derive.
         type: string
@@ -196,8 +196,8 @@ jobs:
           # would otherwise fail later as a bare download 404.
           ref="${WORKFLOW_REF##*@}"
           case "$ref" in
-            refs/tags/v[0-9]*.[0-9]*.[0-9]*) echo "version=${ref#refs/tags/}" >> "$GITHUB_OUTPUT" ;;
-            *) echo "::error::sync-task-lane is pinned to $ref, which is not a release tag (refs/tags/vX.Y.Z); pin a release tag, or pass furrow-version to pick a release binary."; exit 1 ;;
+            refs/tags/apps/cli/v[0-9]*.[0-9]*.[0-9]*) echo "version=${ref#refs/tags/}" >> "$GITHUB_OUTPUT" ;;
+            *) echo "::error::sync-task-lane is pinned to $ref, which is not a release tag (refs/tags/apps/cli/vX.Y.Z); pin a release tag, or pass furrow-version to pick a release binary."; exit 1 ;;
           esac
 
       - name: Install furrow (pinned release binary, checksum + provenance verified)
@@ -208,8 +208,8 @@ jobs:
         run: |
           set -euo pipefail
           ver="$VER"
-          base="https://github.com/akira-toriyama/furrow/releases/download/$ver"
-          file="furrow_${ver#v}_linux_amd64.tar.gz"
+          base="https://github.com/akira-toriyama/cli-tui-monorepo-trial-3/releases/download/$ver"
+          file="furrow_${ver##*/v}_linux_amd64.tar.gz"
           curl -fsSL --retry 3 -o "/tmp/$file" "$base/$file"
           curl -fsSL --retry 3 -o /tmp/furrow-checksums.txt "$base/checksums.txt"
           # Match the filename as a WHOLE FIELD, not a substring. Since v0.8.0 the
@@ -237,8 +237,8 @@ jobs:
           # transient hiccup. Still hard-fails after the last attempt.
           for i in 1 2 3; do
             if gh attestation verify "/tmp/$file" \
-                 --repo akira-toriyama/furrow \
-                 --signer-workflow akira-toriyama/furrow/.github/workflows/release.yml; then
+                 --repo akira-toriyama/cli-tui-monorepo-trial-3 \
+                 --signer-workflow akira-toriyama/cli-tui-monorepo-trial-3/.github/workflows/publish.yml; then
               break
             fi
             if [ "$i" -eq 3 ]; then
@@ -274,7 +274,7 @@ jobs:
           if [ "$writable" != "true" ]; then
             b="$(printf '%s' "$board" | jq -r '.schema_version')"
             m="$(printf '%s' "$board" | jq -r '.binary_schema_version')"
-            echo "::error title=furrow schema mismatch::board is schema v$b, this pinned furrow writes v$m — bump this repo's sync-task-lane.yml@vX.Y.Z pin (or its furrow-version override, if it passes one) to a release that speaks v$b"
+            echo "::error title=furrow schema mismatch::board is schema v$b, this pinned furrow writes v$m — bump this repo's sync-task-lane.yml@apps/cli/vX.Y.Z pin (or its furrow-version override, if it passes one) to a release that speaks v$b"
             exit 1
           fi
           echo "board schema v$(printf '%s' "$board" | jq -r '.schema_version') — writable"

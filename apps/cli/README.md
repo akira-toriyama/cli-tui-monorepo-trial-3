@@ -10,10 +10,10 @@
 
 **Multi-person, honestly.** furrow is single-operator-first today, and that is the polished path. Several people *can* work one board — it is a git repo, so they clone, push, and `furrow sync` (per-task shards make concurrent edits a clean union). A person-directed `@mention` and a per-person task **assignee** do not exist today; they get decided when a second writer shows up ([built and not built](docs/non-goals.md#built-and-not-built)).
 
-Written in Go (module `github.com/akira-toriyama/furrow/v11`, Go 1.26+). No database, no daemon, no cloud.
+Written in Go (module `github.com/akira-toriyama/cli-tui-monorepo-trial-3/apps/cli/v12`, Go 1.26+). No database, no daemon, no cloud.
 
-> **Status:** **CLI-only** and shipping; the front-end ridge (a TUI) is a
-> separate repo — see [Status](#status), and the
+> **Status:** **CLI-only** and shipping; the front-end ridge (a TUI) is
+> [`apps/tui`](../tui) — see [Status](#status), and the
 > [Releases page](https://github.com/akira-toriyama/furrow/releases) for downloads.
 
 ---
@@ -53,14 +53,14 @@ The [Command reference](#command-reference): a table generated from the binary, 
 
 ## Install
 
-> Releases are cut with GoReleaser and distributed via the Homebrew tap and the nix flake ([Releases page](https://github.com/akira-toriyama/furrow/releases)). Each release artifact carries a GitHub build-provenance attestation — verify a download with `gh attestation verify <file> --repo akira-toriyama/furrow` — and each archive an SPDX 2.3 SBOM (`<archive>.spdx.sbom.json`) with its own attestation, verified by adding `--predicate-type https://spdx.dev/Document/v2.3`.
+> Releases are cut with GoReleaser and distributed via the Homebrew tap and the nix flake ([Releases page](https://github.com/akira-toriyama/cli-tui-monorepo-trial-3/releases), tags `apps/cli/vX.Y.Z`). Each release artifact carries a GitHub build-provenance attestation — verify a download with `gh attestation verify <file> --repo akira-toriyama/cli-tui-monorepo-trial-3 --signer-workflow akira-toriyama/cli-tui-monorepo-trial-3/.github/workflows/publish.yml` — and each archive an SPDX 2.3 SBOM (`<archive>.spdx.sbom.json`) with its own attestation, verified by adding `--predicate-type https://spdx.dev/Document/v2.3`.
 
 ```sh
 # Homebrew (tap)
 brew install akira-toriyama/tap/furrow
 
 # Go toolchain (from source)
-go install github.com/akira-toriyama/furrow/v11/cmd/furrow@latest
+go install github.com/akira-toriyama/cli-tui-monorepo-trial-3/apps/cli/v12/cmd/furrow@latest
 
 # Nix
 nix run github:akira-toriyama/furrow
@@ -384,7 +384,7 @@ SetLane-task: https://github.com/<owner>/<tracker>/blob/main/.furrow/bodies/<id>
 The footer's lane is the task's **merge target**: the **merge** applies it unless that would reopen a terminal task, and a PR **open** nudges the task to in-progress only when that target says the PR is the task's work — a `backlog` footer on a spin-off PR leaves the task where it is (`furrow apply --help` has the rules). Several PRs may name one task and merge seconds apart: each is applied to the board as it then stands, so a terminal target among them is the task's lane whichever merges first. `SetLane-task` is the only keyword: a line that starts with another `Set…-task…:` word is not read, and fails the apply as an unknown id does. The CI apply is non-blocking, so check a footer locally first: `furrow apply --on merge --dry-run --text-file <pr-body>` validates every directive and writes nothing.
 
 The GitHub wiring **ships with furrow** as a reusable workflow,
-[`.github/workflows/sync-task-lane.yml`](.github/workflows/sync-task-lane.yml).
+[`.github/workflows/sync-task-lane.yml`](../../.github/workflows/sync-task-lane.yml).
 A code repo needs only a ~10-line caller, pinned to a **concrete furrow release
 tag** (never a moving ref):
 
@@ -399,7 +399,7 @@ permissions:
   pull-requests: write
 jobs:
   sync:
-    uses: akira-toriyama/furrow/.github/workflows/sync-task-lane.yml@v11.0.0
+    uses: akira-toriyama/cli-tui-monorepo-trial-3/.github/workflows/sync-task-lane.yml@apps/cli/v12.0.0
     secrets:
       PROJECTS_WRITE_PAT: ${{ secrets.PROJECTS_WRITE_PAT }}
 ```

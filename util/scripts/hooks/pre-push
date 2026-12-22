@@ -1,0 +1,53 @@
+#!/bin/sh
+# pre-push hook: run the local CI mirror of each line the push changes, before
+# anything is published.
+#
+# Enable once per clone:  git config core.hooksPath util/scripts/hooks
+#                         git config core.sshCommand 'ssh -o ServerAliveInterval=30'
+# Emergency bypass:       git push --no-verify
+#
+# git opens the connection before it runs this hook, and GitHub closes one that is
+# silent for about 8 minutes: without the keepalive, two lines' checks pass and the
+# push still dies with exit 141.
+#
+# A line is a directory of apps/, and its mirror is apps/<line>/scripts/check.sh.
+# A change outside apps/ can break any line, so it runs every mirror there is.
+#
+# Deliberately NOT skip-when-tools-absent: a silent skip lets a CI-only lint
+# finding through (ridge's PR #8, #10). A missing or version-skewed tool, or a
+# line with no check.sh, refuses the push — fix it or bypass consciously.
+#
+# Known gap (accepted): core.hooksPath is relative, so a WORKTREE whose
+# checked-out branch predates util/scripts/hooks/ has no hook at all and pushes
+# silently. An absolute hooksPath would fix it but breaks when the clone moves.
+set -eu
+top="$(git rev-parse --show-toplevel)"
+
+# The files of every commit the push publishes: what the remote's branches do not
+# have yet, so a rebase counts and a merged origin/main does not. --cc adds what
+# a merge commit itself changed. A deleted ref has an all-zero local side.
+files="$(while read -r _ local _ _; do
+  [ -n "$(printf %s "$local" | tr -d 0)" ] || continue
+  git -c core.quotePath=false log --format= --name-only --no-renames --cc "$local" --not --remotes="${1:-origin}" || exit 1
+done)"
+[ -n "$files" ] || exit 0
+
+lines="$(printf '%s\n' "$files" | sed -n 's#^"*apps/\([^/]*\)/.*#\1#p' | sort -u)"
+if printf '%s\n' "$files" | grep -v '^"*apps/[^/]*/' >/dev/null; then
+  lines="$(cd "$top/apps" && ls -d -- */scripts/check.sh | cut -d/ -f1)"
+fi
+
+# git exports GIT_DIR (and friends) to a hook, from a linked worktree as an
+# ABSOLUTE path: every git that a check's tests run in their own scratch
+# repositories would then act on THIS one ("remote origin already exists" from a
+# contract test, 2026-09-28).
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_PREFIX
+for line in $lines; do
+  [ -d "$top/apps/$line" ] || continue # the push deletes the line
+  echo "pre-push: apps/$line/scripts/check.sh" >&2
+  # git's ref list is this hook's stdin, and no check may read it.
+  "$top/apps/$line/scripts/check.sh" </dev/null || {
+    echo "pre-push: apps/$line/scripts/check.sh failed — nothing was pushed" >&2
+    exit 1
+  }
+done

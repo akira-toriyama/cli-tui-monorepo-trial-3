@@ -1,8 +1,8 @@
 #!/bin/sh
 # check-release-invariants.sh — pin the release-config invariants that YAML/shell
 # cannot express, so a one-token regression can't ship SILENTLY (green CI, broken
-# tag). furrow already asserts the release ARTIFACT SHAPE (check-release-artifacts
-# .sh); this guards the release CONFIG/BEHAVIOR. Pure text-extraction — no
+# tag). util/scripts/check-release-artifacts.sh asserts the release ARTIFACT SHAPE;
+# this guards the release CONFIG/BEHAVIOR. Pure text-extraction — no
 # goreleaser, no toolchain — so it always runs (unlike the artifact dry-run).
 set -eu
 cd "$(dirname "$0")/.."
@@ -55,27 +55,22 @@ for v in Version Commit; do
 	grep -q "\.${v}=" flake.nix || note "flake.nix does not stamp $v via -X"
 done
 
-# (2) GoReleaser publishes at tag time, NOT as a draft: a draft's assets are 404
-# to anonymous clients while update-tap pushes the cask in the same run (cifail's
-# 17-day brew-404 window). `draft: true` is a one-token regression that only
-# surfaces after the tag ships.
-grep -Eq '^[[:space:]]*draft:[[:space:]]*false' .goreleaser.yaml || note ".goreleaser.yaml release.draft must be explicitly false"
-if grep -Eq '^[[:space:]]*draft:[[:space:]]*true' .goreleaser.yaml; then
-	note ".goreleaser.yaml sets draft: true — assets 404 during the same-run tap push"
-fi
+# (2) The tap moves only after the release is public: a cask pushed while the
+# release is still a draft points brew at a 404 (cifail's 17-day window). So
+# GoReleaser publishes nothing and pushes no cask, and publish.yml's cask job
+# waits for the job that publishes.
+wf=../../.github/workflows
+job() { awk -v j="  $1:" '$0 == j { f = 1; next } f && /^  [^ #]/ { exit } f' "$2"; }
+awk '/^release:/ { f = 1; next } f && /^[^ #]/ { exit } f' .goreleaser.yaml | grep -Eq '^  disable:[[:space:]]*true' || note ".goreleaser.yaml's release.disable must be true (publish.yml publishes glyph's draft)"
+grep -Eq '^[[:space:]]*skip_upload:[[:space:]]*true' .goreleaser.yaml || note ".goreleaser.yaml's cask must set skip_upload: true (publish.yml pushes it, after the release is public)"
+job cask "$wf/publish.yml" | grep -Eq '^    needs:[[:space:]]*(release|\[(.*[ ,])?release([ ,].*)?\])[[:space:]]*$' || note "publish.yml's cask job does not need its release job (the tap would move before the release is public)"
 
-# (3) release.yml renders its body with glyph's release-notes action and hands
-# GoReleaser that action's file. The action owns the tag-time exits — 1
-# (nothing release-worthy) and 3 (a wedge-escape tag's walk) publish a
-# placeholder body instead of failing the already-tagged job — which a
-# hand-rolled step loses (the one the action replaced failed the job on 3,
-# leaving the tag without assets); a --release-notes naming any other file
-# ships a body glyph never wrote.
-grep -Eq '^[[:space:]]*uses: akira-toriyama/glyph/\.github/actions/release-notes@v[0-9]' .github/workflows/release.yml || note "release.yml no longer renders its body with glyph's release-notes action (the action is what turns glyph's exits 1 and 3 into a placeholder body instead of a failed tagged job)"
-grep -qF -- '--release-notes ${{ steps.notes.outputs.file }}' .github/workflows/release.yml || note "release.yml's GoReleaser no longer reads the release-notes action's file (--release-notes \${{ steps.notes.outputs.file }})"
+# (3) The version and the notes are glyph's: its release workflow keeps one draft
+# per line, and publish.yml publishes that draft as it stands.
+grep -Eq '^[[:space:]]*uses: akira-toriyama/glyph/\.github/workflows/release\.yml@v[0-9]' "$wf/release.yml" || note "release.yml no longer calls glyph's release workflow (nothing would draft a version or its notes)"
 
 if [ "$fail" -ne 0 ]; then
 	printf '  release-config invariants drifted — a regression here ships silently (green CI, broken tag).\n' >&2
 	exit 1
 fi
-echo "ok — release-config invariants hold (ldflags path -> real package, draft:false, body from glyph's release-notes action)"
+echo "ok — release-config invariants hold (ldflags path -> real package, the tap moves after the release, the draft is glyph's)"

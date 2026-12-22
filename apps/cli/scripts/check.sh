@@ -13,6 +13,15 @@
 set -eu
 cd "$(dirname "$0")/.."
 export GOTOOLCHAIN=local
+root=../..
+
+# This line's job in the workflow every line shares: the versions below are the
+# ones cli-ci runs, whatever another line's job says.
+cli_ci="$(awk '/^  cli-ci:/ { f = 1; next } f && /^  [^ #]/ { exit } f' "$root/.github/workflows/build.yml")"
+if [ -z "$cli_ci" ]; then
+  echo "✖ .github/workflows/build.yml has no cli-ci job — check.sh reads CI's Go and golangci-lint versions there" >&2
+  exit 1
+fi
 
 echo "→ marshaller single-path guard"
 sh scripts/check-marshal-singlepath.sh
@@ -40,7 +49,7 @@ go mod verify
 # host may sit on an older one; the lint broke twice on exactly that skew
 # (build.yml's golangci note), so say when the two differ: pure text plus one
 # 3-second lookup of what stable is today, skipped quietly offline.
-ci_go="$(sed -n 's/^[[:space:]]*go-version:[[:space:]]*\([^[:space:]#]*\).*/\1/p' .github/workflows/build.yml | head -1)"
+ci_go="$(printf '%s\n' "$cli_ci" | sed -n 's/^[[:space:]]*go-version:[[:space:]]*\([^[:space:]#]*\).*/\1/p' | head -1)"
 local_go="$(go env GOVERSION)"
 if [ "$ci_go" = "stable" ]; then
   stable_go="$(curl -fsS --max-time 3 'https://go.dev/VERSION?m=text' 2>/dev/null | head -1 || true)"
@@ -77,9 +86,9 @@ go test -race ./...
 # catches a file that no longer runs, and its result cache goes with it. An
 # install that cannot reach the proxy retries from the module cache; one that
 # still fails stops here, since CI cannot install a pin with no release either.
-ci_lint="$(sed -nE "s/^[[:space:]]*golangci-lint-version:[[:space:]]+(v([0-9]+\.[0-9]+\.[0-9]+)|\"v([0-9]+\.[0-9]+\.[0-9]+)\"|'v([0-9]+\.[0-9]+\.[0-9]+)')([[:space:]]+#.*)?[[:space:]]*\$/\2\3\4/p" .github/workflows/build.yml | head -1)"
+ci_lint="$(printf '%s\n' "$cli_ci" | sed -nE "s/^[[:space:]]*golangci-lint-version:[[:space:]]+(v([0-9]+\.[0-9]+\.[0-9]+)|\"v([0-9]+\.[0-9]+\.[0-9]+)\"|'v([0-9]+\.[0-9]+\.[0-9]+)')([[:space:]]+#.*)?[[:space:]]*\$/\2\3\4/p" | head -1)"
 if [ -z "$ci_lint" ]; then
-  echo "✖ no exact golangci-lint-version vX.Y.Z pin in .github/workflows/build.yml — check.sh reads only a plain or quoted vX.Y.Z on the key's own line, and lints at that pin" >&2
+  echo "✖ no exact golangci-lint-version vX.Y.Z pin in the cli-ci job of .github/workflows/build.yml — check.sh reads only a plain or quoted vX.Y.Z on the key's own line, and lints at that pin" >&2
   exit 1
 fi
 lint_dir="${XDG_CACHE_HOME:-$HOME/.cache}/furrow-check/golangci-lint-v$ci_lint"
@@ -107,19 +116,20 @@ echo "→ golangci-lint (v$ci_lint, the CI pin)"
 GOLANGCI_LINT_CACHE="${GOLANGCI_LINT_CACHE:-$lint_dir/cache}" "$lint_dir/golangci-lint" run ./...
 
 
-# The release pipeline only ever runs on a tag, so a defect in .goreleaser.yaml /
-# release.yml normally surfaces AFTER the draft is published and the cask pushed
-# (v0.8.0). A snapshot build exercises it for real — the same job runs on every
-# PR, so this is just the local mirror. Needs syft: without it the `sboms:` pipe
+# The release pipeline only ever runs for a release, so a defect in
+# .goreleaser.yaml surfaces when one is cut (v0.8.0). A snapshot build exercises it
+# for real — release-dryrun.yml runs the same on every PR through
+# .github/actions/build-line, so this is just the local mirror. Needs syft: without it the `sboms:` pipe
 # (the thing that broke) does not run at all.
 if command -v goreleaser >/dev/null 2>&1 && command -v syft >/dev/null 2>&1; then
   echo "→ release dry-run (goreleaser snapshot + artifact-shape assertions)"
   # The cask template reads TRIAL_TAP_DEPLOY_KEY even under --snapshot; the
-  # dummy mirrors build.yml's, so the dry-run fails only for a real defect
-  # (measured: without it every machine with syft failed here on the template).
-  TRIAL_TAP_DEPLOY_KEY="${TRIAL_TAP_DEPLOY_KEY:-dry-run-not-a-real-key}" \
+  # dummy lets the dry-run fail only for a real defect (measured: without it
+  # every machine with syft failed here on the template). The tag is build-line's
+  # too: left to pick, GoReleaser takes a prefixed one and refuses it.
+  TRIAL_TAP_DEPLOY_KEY="${TRIAL_TAP_DEPLOY_KEY:-dry-run-not-a-real-key}" GORELEASER_CURRENT_TAG=v0.0.0 \
     goreleaser release --snapshot --clean --skip=publish,announce >/dev/null
-  sh scripts/check-release-artifacts.sh dist
+  sh "$root/util/scripts/check-release-artifacts.sh" apps/cli
 else
   echo "→ release dry-run (skipped — needs goreleaser + syft; CI runs it on every PR)"
 fi
@@ -150,8 +160,8 @@ echo "→ release-pin guard (no version literal in sync-task-lane.yml, flake ven
 sh scripts/check-version-lockstep.sh
 
 # Release CONFIG/behavior invariants (ldflags -X path resolves to the real
-# version package; GoReleaser publishes non-draft; release.yml's body comes from
-# glyph's release-notes action). Pure text — no goreleaser needed, so unlike the
+# version package; the tap moves only after the release is public; the draft is
+# glyph's). Pure text — no goreleaser needed, so unlike the
 # artifact dry-run it always runs.
 echo "→ release-config invariants guard"
 sh scripts/check-release-invariants.sh
@@ -160,24 +170,28 @@ echo "→ docs word-budget guard"
 sh scripts/check-docs-budget.sh
 
 # The workflow/TOML linters CI runs as separate gates (actionlint.yml, taplo.yml,
-# zizmor.yml — each a thin caller of the hub reusable). Run when installed, with
-# the reusables' own flags; skipped with a note otherwise.
+# zizmor.yml — each a thin caller of the hub reusable). Run when installed, over
+# the whole repository as CI does, with the reusables' own flags; skipped with a
+# note otherwise.
 if command -v actionlint >/dev/null 2>&1; then
   echo "→ actionlint (workflow syntax + shellcheck over run: blocks)"
-  actionlint -color
+  # actionlint 1.7.12 does not know `uses: $/…`; the hub's actionlint.yml waives
+  # the same two messages.
+  (cd "$root" && actionlint -color \
+    -ignore 'specifying action "\$/[^"]*" in invalid format because ref is missing' \
+    -ignore 'reusable workflow call "\$/[^"]*" at "uses" is not following the format')
 else
   echo "→ actionlint (skipped — not installed; CI runs it)"
 fi
 if command -v taplo >/dev/null 2>&1; then
   echo "→ taplo lint + fmt --check"
-  taplo lint
-  taplo fmt --check
+  (cd "$root" && taplo lint && taplo fmt --check)
 else
   echo "→ taplo (skipped — not installed; CI runs it)"
 fi
 if command -v zizmor >/dev/null 2>&1; then
   echo "→ zizmor (Actions security, offline audits)"
-  zizmor --no-online-audits .github/workflows
+  (cd "$root" && zizmor --no-online-audits .github/workflows)
 else
   echo "→ zizmor (skipped — not installed; CI runs it)"
 fi
