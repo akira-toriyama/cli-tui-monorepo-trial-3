@@ -1,0 +1,62 @@
+version: 2
+
+project_name: ridge
+
+before:
+  hooks:
+    - go mod tidy
+
+builds:
+  - id: ridge
+    main: ./cmd/ridge
+    binary: ridge
+    env: [CGO_ENABLED=0]
+    ldflags:
+      - -s -w
+      - -X github.com/akira-toriyama/cli-tui-monorepo-trial-3/apps/tui/internal/version.Version={{.Version}}
+      - -X github.com/akira-toriyama/cli-tui-monorepo-trial-3/apps/tui/internal/version.Commit={{.FullCommit}}
+      - -X github.com/akira-toriyama/cli-tui-monorepo-trial-3/apps/tui/internal/version.Date={{.CommitDate}}
+    goos: [linux, darwin]
+    goarch: [amd64, arm64]
+
+archives:
+  - formats: [tar.gz]
+    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+
+checksum:
+  name_template: checksums.txt
+
+# The SPDX version is pinned: actions/attest derives the predicateType from it.
+sboms:
+  - artifacts: archive
+    documents:
+      - "${artifact}.spdx.sbom.json"
+    args: ["$artifact", "--output", "spdx-json@2.3=$document"]
+
+# Written to dist/homebrew/Casks/ridge.rb and never pushed from here: the tap
+# moves after the release is public (.github/workflows/publish.yml).
+homebrew_casks:
+  - repository:
+      owner: akira-toriyama
+      name: homebrew-cli-tui-monorepo-trial-3
+    skip_upload: true
+    directory: Casks
+    # Stated, because the default is built from the bare tag this build is told
+    # (vX.Y.Z), and the release sits at apps/tui/vX.Y.Z.
+    url:
+      template: "https://github.com/akira-toriyama/cli-tui-monorepo-trial-3/releases/download/apps/tui/v{{ .Version }}/{{ .ArtifactName }}"
+    homepage: https://github.com/akira-toriyama/cli-tui-monorepo-trial-3/tree/main/apps/tui
+    description: "Trial build of ridge, the tui line of a monorepo trial — not the real ridge"
+    caveats: "This cask is a trial build. The real ridge is at https://github.com/akira-toriyama/ridge"
+    hooks:
+      post:
+        install_steps: |
+          on_macos do
+            run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "{{ .StagedPath }}/ridge"]
+          end
+
+# glyph owns the tag, the draft and the notes; this file only builds.
+changelog:
+  disable: true
+release:
+  disable: true

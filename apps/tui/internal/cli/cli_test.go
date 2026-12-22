@@ -531,9 +531,10 @@ func TestDumpDefaultsToTheDesignFloor(t *testing.T) {
 // silent on precisely the case it exists for — a flag added to run() and
 // forgotten in cli.go's list. It caught two on the day it was written.
 func TestBenchloadRefusesEveryFrameShapingFlag(t *testing.T) {
-	// What -benchload legitimately composes with, plus both spellings of help.
-	// Everything else shapes a frame or swaps the store.
-	allowed := map[string]bool{"benchload": true, "perflog": true, "help": true, "h": true}
+	// What -benchload legitimately composes with, plus the flags that print one
+	// answer and exit before -benchload is read: both spellings of help, and
+	// -version. Everything else shapes a frame or swaps the store.
+	allowed := map[string]bool{"benchload": true, "perflog": true, "help": true, "h": true, "version": true}
 	surface := flagSurface(t)
 	names := make([]string, 0, len(surface))
 	for name := range surface {
