@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/akira-toriyama/furrow/v11/internal/core"
+	"github.com/akira-toriyama/cli-tui-monorepo-trial-3/apps/cli/v12/internal/core"
 )
 
 // A reconcile writes one paragraph naming the deps that closed since the

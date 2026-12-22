@@ -10,7 +10,7 @@
 
 **Multi-person, honestly.** furrow is single-operator-first today, and that is the polished path. Several people *can* work one board — it is a git repo, so they clone, push, and `furrow sync` (per-task shards make concurrent edits a clean union). A person-directed `@mention` and a per-person task **assignee** do not exist today; they get decided when a second writer shows up ([built and not built](docs/non-goals.md#built-and-not-built)).
 
-Written in Go (module `github.com/akira-toriyama/furrow/v11`, Go 1.26+). No database, no daemon, no cloud.
+Written in Go (module `github.com/akira-toriyama/cli-tui-monorepo-trial-3/apps/cli/v12`, Go 1.26+). No database, no daemon, no cloud.
 
 > **Status:** **CLI-only** and shipping; the front-end ridge (a TUI) is
 > [`apps/tui`](../tui) — see [Status](#status), and the
@@ -60,7 +60,7 @@ The [Command reference](#command-reference): a table generated from the binary, 
 brew install akira-toriyama/tap/furrow
 
 # Go toolchain (from source)
-go install github.com/akira-toriyama/furrow/v11/cmd/furrow@latest
+go install github.com/akira-toriyama/cli-tui-monorepo-trial-3/apps/cli/v12/cmd/furrow@latest
 
 # Nix
 nix run github:akira-toriyama/furrow

@@ -8,7 +8,7 @@ import (
 	"context"
 	"strings"
 
-	"github.com/akira-toriyama/furrow/v11/internal/gitrepo"
+	"github.com/akira-toriyama/cli-tui-monorepo-trial-3/apps/cli/v12/internal/gitrepo"
 )
 
 // StashEntry is one autostash entry left holding working-tree changes. Commit is
