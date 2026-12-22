@@ -91,3 +91,5 @@ func shortCommit(c string) string {
 	}
 	return c
 }
+
+// Trial: a cli fix that waits.
