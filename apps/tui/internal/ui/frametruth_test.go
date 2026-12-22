@@ -7,7 +7,7 @@ import (
 
 	lg "charm.land/lipgloss/v2"
 
-	"github.com/akira-toriyama/ridge/internal/board"
+	"github.com/akira-toriyama/cli-tui-monorepo-trial-3/apps/tui/internal/board"
 )
 
 // States where the model and the frame disagreed: a cursor silently moved, a

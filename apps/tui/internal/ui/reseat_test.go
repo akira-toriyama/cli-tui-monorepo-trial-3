@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/akira-toriyama/ridge/internal/board"
+	"github.com/akira-toriyama/cli-tui-monorepo-trial-3/apps/tui/internal/board"
 )
 
 // A re-read that takes the row under a full-screen cursor lands the cursor

@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/akira-toriyama/ridge/internal/board"
+	"github.com/akira-toriyama/cli-tui-monorepo-trial-3/apps/tui/internal/board"
 )
 
 // The radius bounds what the ego graph includes, not how it layers what it

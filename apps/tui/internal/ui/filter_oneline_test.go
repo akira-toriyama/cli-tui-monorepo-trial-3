@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/akira-toriyama/ridge/internal/store/memstore"
+	"github.com/akira-toriyama/cli-tui-monorepo-trial-3/apps/tui/internal/store/memstore"
 )
 
 // -filter and views.toml's q are free text, and lipgloss honours a line

@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/akira-toriyama/ridge/internal/board"
+	"github.com/akira-toriyama/cli-tui-monorepo-trial-3/apps/tui/internal/board"
 )
 
 // The preview over the fixture lists what furrow would: t-t38k is the

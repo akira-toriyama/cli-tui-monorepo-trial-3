@@ -3,7 +3,7 @@ package ui
 import (
 	"sort"
 
-	"github.com/akira-toriyama/ridge/internal/board"
+	"github.com/akira-toriyama/cli-tui-monorepo-trial-3/apps/tui/internal/board"
 )
 
 // The BOX OVERVIEW's layout engine — pure, deterministic, and with no

@@ -24,7 +24,7 @@ package main
 import (
 	"os"
 
-	"github.com/akira-toriyama/ridge/internal/cli"
+	"github.com/akira-toriyama/cli-tui-monorepo-trial-3/apps/tui/internal/cli"
 )
 
 func main() { os.Exit(int(cli.Execute())) }

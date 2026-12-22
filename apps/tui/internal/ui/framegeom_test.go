@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/akira-toriyama/ridge/internal/store/memstore"
+	"github.com/akira-toriyama/cli-tui-monorepo-trial-3/apps/tui/internal/store/memstore"
 
 	tea "charm.land/bubbletea/v2"
 	lg "charm.land/lipgloss/v2"

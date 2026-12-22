@@ -3,7 +3,7 @@ package ui
 import (
 	"bytes"
 	"fmt"
-	"github.com/akira-toriyama/ridge/internal/store/memstore"
+	"github.com/akira-toriyama/cli-tui-monorepo-trial-3/apps/tui/internal/store/memstore"
 	"io"
 	"strings"
 	"sync"

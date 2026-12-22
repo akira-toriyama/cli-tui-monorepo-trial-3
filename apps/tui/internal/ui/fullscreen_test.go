@@ -8,7 +8,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	lg "charm.land/lipgloss/v2"
 
-	"github.com/akira-toriyama/ridge/internal/store/memstore"
+	"github.com/akira-toriyama/cli-tui-monorepo-trial-3/apps/tui/internal/store/memstore"
 )
 
 // The keys every full-screen view answers alike — quit, help, esc, and the

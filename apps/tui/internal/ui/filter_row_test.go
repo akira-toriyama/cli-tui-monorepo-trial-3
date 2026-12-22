@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/akira-toriyama/ridge/internal/store/memstore"
+	"github.com/akira-toriyama/cli-tui-monorepo-trial-3/apps/tui/internal/store/memstore"
 )
 
 // The filter row's chips must survive the input taking the keyboard. The input

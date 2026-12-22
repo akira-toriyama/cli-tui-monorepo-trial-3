@@ -11,7 +11,7 @@ import (
 
 	lg "charm.land/lipgloss/v2"
 
-	"github.com/akira-toriyama/ridge/internal/ui"
+	"github.com/akira-toriyama/cli-tui-monorepo-trial-3/apps/tui/internal/ui"
 )
 
 // The live path reads the user's real views.toml (views.DefaultPath), so the

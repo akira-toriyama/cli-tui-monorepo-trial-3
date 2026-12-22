@@ -9,8 +9,8 @@ import (
 	tea "charm.land/bubbletea/v2"
 	lg "charm.land/lipgloss/v2"
 
-	"github.com/akira-toriyama/ridge/internal/store/memstore"
-	"github.com/akira-toriyama/ridge/internal/views"
+	"github.com/akira-toriyama/cli-tui-monorepo-trial-3/apps/tui/internal/store/memstore"
+	"github.com/akira-toriyama/cli-tui-monorepo-trial-3/apps/tui/internal/views"
 )
 
 func pressKey(m *Model, r rune) tea.Cmd {

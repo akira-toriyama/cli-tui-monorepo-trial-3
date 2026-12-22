@@ -1,4 +1,4 @@
-module github.com/akira-toriyama/ridge
+module github.com/akira-toriyama/cli-tui-monorepo-trial-3/apps/tui
 
 go 1.26.7
 

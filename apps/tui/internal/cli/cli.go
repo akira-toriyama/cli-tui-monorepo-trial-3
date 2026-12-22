@@ -15,11 +15,11 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"github.com/akira-toriyama/ridge/internal/board"
-	"github.com/akira-toriyama/ridge/internal/store/furrowstore"
-	"github.com/akira-toriyama/ridge/internal/store/memstore"
-	"github.com/akira-toriyama/ridge/internal/ui"
-	"github.com/akira-toriyama/ridge/internal/views"
+	"github.com/akira-toriyama/cli-tui-monorepo-trial-3/apps/tui/internal/board"
+	"github.com/akira-toriyama/cli-tui-monorepo-trial-3/apps/tui/internal/store/furrowstore"
+	"github.com/akira-toriyama/cli-tui-monorepo-trial-3/apps/tui/internal/store/memstore"
+	"github.com/akira-toriyama/cli-tui-monorepo-trial-3/apps/tui/internal/ui"
+	"github.com/akira-toriyama/cli-tui-monorepo-trial-3/apps/tui/internal/views"
 )
 
 // Code is ridge's exit-code contract — a public API for scripts and agents,
