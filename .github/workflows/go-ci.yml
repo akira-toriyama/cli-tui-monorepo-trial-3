@@ -1,0 +1,202 @@
+name: go-ci
+
+# Reusable Go CI core — build / vet / race-test / module-hygiene / vendorHash
+# stamp / golangci-lint v2.
+# Called by each Go repo's thin build.yml. Runs in the CALLER's context: checkout
+# pulls the caller's tree and its go.mod drives the toolchain, so BASE..HEAD and
+# the module graph are the caller's. Repo-specific jobs (fuzz, smoke, schema/drift
+# guards) stay in the caller. Supply-chain scanning is the companion reusable
+# go-vuln.yml (source + `-mode binary`, daily-cron capable).
+#
+# Third-party actions are SHA-pinned here ONCE (F7); Dependabot bumps them in this
+# single file instead of drifting per-repo. The pin is the newest across the fleet.
+#
+# The three inputs that carry a footgun:
+#   go-version / go-version-file — pass exactly ONE. Repos on a floor-only go.mod
+#     that want the current release pass `go-version: stable` + `go-version-file: ''`;
+#     repos that pin via go.mod leave go-version empty and use the default file.
+#   gotoolchain — leave EMPTY when go.mod has a `toolchain` line: setup-go honors it
+#     and pins that toolchain itself. A job-level `local` would make setup-go resolve
+#     go-version-file first, see `local`, skip the toolchain line and install the bare
+#     floor. Pass `local` only on a floor-only go.mod (no toolchain line) to stop a
+#     mid-run toolchain download and keep the run deterministic.
+#
+# Caller skeleton (.github/workflows/build.yml in each Go repo):
+#   on:
+#     push: { branches: [main] }
+#     pull_request:
+#   permissions:
+#     contents: read
+#   concurrency:
+#     group: build-${{ github.ref }}
+#     cancel-in-progress: true
+#   jobs:
+#     ci:
+#       uses: akira-toriyama/.github/.github/workflows/go-ci.yml@v2
+#       # with: { runners: '["ubuntu-latest"]', go-version: stable, gotoolchain: local }
+#     # + repo-specific jobs (fuzz / smoke / drift) here
+
+on:
+  workflow_call:
+    inputs:
+      working-directory:
+        description: "The Go module's directory, from the repository root."
+        type: string
+        default: '.'
+      runners:
+        description: 'JSON array of runner labels for the test matrix.'
+        type: string
+        default: '["ubuntu-latest", "macos-latest"]'
+      go-version:
+        description: "setup-go go-version (e.g. 'stable'). Empty defers to go-version-file."
+        type: string
+        default: ''
+      go-version-file:
+        description: "setup-go go-version-file (single source of truth). Pass '' to disable when go-version is set."
+        type: string
+        default: 'go.mod'
+      gotoolchain:
+        description: "GOTOOLCHAIN env. Empty leaves it UNSET (required when go.mod has a `toolchain` line). Pass 'local' only on a floor-only go.mod."
+        type: string
+        default: ''
+      golangci-lint-version:
+        description: 'golangci-lint v2 release to install.'
+        type: string
+        default: 'v2.14.0'
+      coverage:
+        description: 'Run tests with atomic coverage and print a func summary.'
+        type: boolean
+        default: false
+
+# Least privilege: this reusable only reads the caller's repo. A reusable's
+# permissions further scope DOWN the caller's granted token; they never widen it.
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(inputs.runners) }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    # Reaches `run` steps only; each `uses:` step names the directory itself.
+    defaults:
+      run:
+        working-directory: ${{ inputs.working-directory }}
+    # The fleet lint FLOOR (t-5xyp, ratified 2026-07-26): linters that run in every
+    # caller whether or not its .golangci.yml lists them. One definition, read by
+    # the lint step's `--enable` and by the floor check after it.
+    env:
+      LINT_FLOOR: errcheck,govet,ineffassign,misspell,revive,staticcheck,unconvert,unused,gosec
+    steps:
+      # Set GOTOOLCHAIN only when asked, and BEFORE setup-go resolves the toolchain.
+      # Leaving it unset (vs an empty job-level env) is what lets setup-go honor a
+      # go.mod `toolchain` line; see the header note.
+      - if: inputs.gotoolchain != ''
+        env:
+          GOTOOLCHAIN_INPUT: ${{ inputs.gotoolchain }}
+        working-directory: . # before checkout, the module's directory is not there yet
+        run: echo "GOTOOLCHAIN=$GOTOOLCHAIN_INPUT" >> "$GITHUB_ENV"
+
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          # Build/vet/test only, never pushes — drop the persisted checkout
+          # token (zizmor artipacked). Go module downloads can't ride on it
+          # anyway: `go` fetches via the proxy or into the module cache's own
+          # clones, where a repo-local credential never applies. t-2nh8
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: ${{ inputs.go-version }}
+          go-version-file: ${{ inputs.go-version-file && format('{0}/{1}', inputs.working-directory, inputs.go-version-file) || '' }}
+          cache-dependency-path: ${{ inputs.working-directory }}/go.mod
+          cache: true
+
+      # OS-independent, so one leg is enough.
+      - name: module hygiene (go mod tidy -diff + verify)
+        if: runner.os == 'Linux'
+        run: |
+          go mod tidy -diff
+          go mod verify
+
+      # A root flake.nix that pins a buildGoModule vendorHash goes stale whenever
+      # go.sum moves. fleet-automerge arms a dependabot gomod pull without waiting
+      # for fleet-repin's re-pin, so a required check is what holds the merge:
+      # glyph-livefire #128 and #142 merged with a stale pin because no required
+      # check there failed on one. This job is the place because
+      # `ci / test (ubuntu-latest)` is already required in every repo it guards.
+      # The stamp (`# go.sum sha256:` in flake.nix) is read and written only by
+      # the repo's scripts/repin-vendorhash.sh, a fleet-sync canonical; the
+      # vendorHash probe is fleet-repin's. Linux only: OS-independent.
+      - name: vendorHash stamp (flake.nix re-pinned for this go.sum)
+        if: runner.os == 'Linux'
+        run: |
+          if [ ! -f flake.nix ] || [ ! -f go.sum ] || ! grep -Eq '^[[:space:]]*vendorHash = ' flake.nix; then
+            echo "no root flake.nix pins a vendorHash beside a go.sum: no stamp to check"
+            exit 0
+          fi
+          if [ ! -f scripts/repin-vendorhash.sh ]; then
+            echo "::warning::flake.nix pins a vendorHash, but scripts/repin-vendorhash.sh is absent, so the go.sum stamp went unchecked. fleet-sync ships the script to every repo with a root flake.nix and go.sum."
+            exit 0
+          fi
+          sh scripts/repin-vendorhash.sh --check || {
+            echo "::error::flake.nix's vendorHash is not stamped as re-pinned for this go.sum (the log says why). Re-pin with sh scripts/repin-vendorhash.sh, which needs nix; fleet-repin does it on dependabot's gomod pulls."
+            exit 1
+          }
+
+      - run: go build ./...
+      - run: go vet ./...
+
+      # Data-race detector on every run (F5). Coverage is an opt-in summary (no gate).
+      - name: test (-race)
+        shell: bash
+        run: |
+          if [ "${{ inputs.coverage }}" = "true" ]; then
+            go test -race -covermode=atomic -coverprofile=coverage.out ./...
+            go tool cover -func=coverage.out | tail -1
+          else
+            go test -race ./...
+          fi
+
+      # v9 installs golangci-lint v2 (repo .golangci.yml is v2 format). Lint once,
+      # on Linux only — it is OS-independent.
+      #
+      # `--enable=$LINT_FLOOR` ADDS to the repo config — `linters.settings` and
+      # `exclusions` there still apply (unlike `--enable-only`, which would replace
+      # the set), so a repo can scope a floor linter (e.g. gosec to G204/G304). It
+      # does NOT stop a repo dropping one: a `linters.disable` entry in the repo
+      # config wins over the flag (golangci-lint v2.12.2, measured 2026-11-04,
+      # t-3tpg), and `--default=none` changes nothing there. Hence the floor check
+      # after this step.
+      - name: golangci-lint
+        if: runner.os == 'Linux'
+        uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
+        with:
+          version: ${{ inputs.golangci-lint-version }}
+          # Empty for the root: any value, `.` too, turns on --path-mode=abs.
+          working-directory: ${{ inputs.working-directory != '.' && inputs.working-directory || '' }}
+          args: --enable=${{ env.LINT_FLOOR }}
+
+      # The action leaves the binary it installed on PATH (its `install-only` mode
+      # is built on that). `golangci-lint linters` applies the same config + flag
+      # merge the run did and lists what came out enabled, so the floor is judged
+      # by the tool itself, not by a yaml reading of `linters.disable` that a
+      # renamed key or a future mechanism would slip past.
+      - name: lint floor (every floor linter was in the set)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          enabled="$(golangci-lint linters --enable="$LINT_FLOOR" \
+            | sed -n '/^Enabled by your configuration linters:$/,/^$/p' | cut -d: -f1)"
+          missing=""
+          IFS=, read -ra floor <<<"$LINT_FLOOR"
+          for linter in "${floor[@]}"; do
+            grep -qx "$linter" <<<"$enabled" || missing="$missing $linter"
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::golangci-lint ran without the fleet lint floor:$missing — .golangci.yml drops it (a linters.disable entry); scope the linter through linters.settings or exclusions instead"
+            exit 1
+          fi
+          echo "lint floor intact: $LINT_FLOOR"

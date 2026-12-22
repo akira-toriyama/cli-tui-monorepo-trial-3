@@ -30,7 +30,7 @@ set -eu
 cd "$(dirname "$0")/.."
 
 BIN="${FURROW_BIN:?set FURROW_BIN to the built furrow binary}"
-wf=.github/workflows/sync-task-lane.yml
+wf=../../.github/workflows/sync-task-lane.yml
 
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
