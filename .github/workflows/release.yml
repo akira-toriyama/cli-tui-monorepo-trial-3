@@ -3,7 +3,7 @@ name: release
 # Tag-driven release: pushing a vX.Y.Z tag renders the body with glyph's
 # release-notes action, then runs GoReleaser (binaries, checksums, Homebrew cask)
 # and attests the artifacts. Deliberately NOT on every main push — that would run
-# GoReleaser with no tag (and before HOMEBREW_TAP_DEPLOY_KEY exists) and fail.
+# GoReleaser with no tag (and before TRIAL_TAP_DEPLOY_KEY exists) and fail.
 # Dispatch workflow_dispatch on a tag ref only: the notes action takes the ref
 # as the tag being released, and a branch name fails it (exit 2). The PR-time
 # dry run is build.yml's release-dryrun job.
@@ -102,7 +102,7 @@ jobs:
           GORELEASER_CURRENT_TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
           # Private half of homebrew-tap's write deploy key (fleet-sync fans it
           # out); GoReleaser pushes the cask over SSH with it. t-6bhz
-          HOMEBREW_TAP_DEPLOY_KEY: ${{ secrets.HOMEBREW_TAP_DEPLOY_KEY }}
+          TRIAL_TAP_DEPLOY_KEY: ${{ secrets.TRIAL_TAP_DEPLOY_KEY }}
 
       # Build provenance: a free, keyless GitHub attestation binding each release
       # artifact's digest to THIS workflow run (audit F10). sync-task-lane.yml
