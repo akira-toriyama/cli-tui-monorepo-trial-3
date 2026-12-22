@@ -17,3 +17,5 @@ func String() string {
 	}
 	return s
 }
+
+// Trial: the first fix of the candidate.
